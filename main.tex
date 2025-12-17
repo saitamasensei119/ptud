@@ -1,0 +1,777 @@
+\documentclass[9pt,a4paper,twocolumn]{article}
+
+
+% ===== Encoding & Language (pdfLaTeX compatible) =====
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage{pifont}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue]{hyperref}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+
+
+
+% ===== Page layout =====
+\usepackage{geometry}
+\geometry{
+  top=2.5cm,
+  bottom=2.5cm,
+  left=3cm,
+  right=3cm
+}
+
+% ===== Packages =====
+\usepackage{authblk}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\captionsetup[table]{labelfont=bf}
+% ===== Section formatting =====
+\titleformat{\section}
+  {\normalfont\bfseries\large}
+  {\thesection.}
+  {0.5em}
+  {}
+
+% ===== Title =====
+\title{\bfseries
+LANShield: Phân tích và bảo vệ quyền truy cập mạng cục bộ trên thiết bị di động
+}
+
+% ===== Authors =====
+\author{Angelos Beitis}
+\author[2]{Zhen Lei}
+\author[2]{Yongle Chen}
+\author{Jeroen Robben}
+\author{Yijia Li}
+\author{Vik Vanderlinden}
+\author{Alexander Matern}
+\author{Nian Xue}
+\author{Mathy Vanhoef}
+
+% ===== Affiliations =====
+\affil[1]{DistriNet, KU Leuven\\
+\texttt{angelos.beitis@kuleuven.be}}
+
+\affil[2]{Taiyuan University of Technology\\
+\texttt{leizhen0667@link.tyut.edu.cn}}
+
+\affil[3]{Technical University of Darmstadt\\
+\texttt{amatern@seemoo.de}}
+
+\affil[4]{Shandong University of Technology\\
+\texttt{xuenian@sdut.edu.cn}}
+
+\date{}
+\setcounter{secnumdepth}{3}
+\begin{document}
+\maketitle
+\vspace{-1em}
+
+
+% ===== Abstract =====
+\begin{abstract}
+Mạng gia đình và nơi làm việc thường bảo vệ chống lại các mối đe dọa từ bên ngoài nhưng cho phép các thiết bị nội bộ giao tiếp tự do với nhau. Do đó, mã độc trên một thiết bị nội bộ có thể thu thập dữ liệu nhạy cảm về các thiết bị khác hoặc tấn công trực tiếp chúng.
+
+Trong bài báo này, chúng tôi xem xét các ứng dụng di động như những nguồn tiềm ẩn của các cuộc tấn công mạng cục bộ, phân tích hành vi của chúng, thiết kế các biện pháp phòng vệ mới, đồng thời đánh giá và vượt qua các biện pháp giảm thiểu hiện có. Trước tiên, chúng tôi tập trung vào Android, nơi các ứng dụng chỉ cần quyền Internet cũng có thể truy cập mọi thiết bị trong mạng LAN, đồng nghĩa với việc ứng dụng độc hại có thể trích xuất dữ liệu riêng tư của LAN, thao túng các giao thức khám phá để chiếm vị trí Machine-in-the-Middle (MitM), và trực tiếp tấn công thiết bị. Để phòng vệ trước các cuộc tấn công dựa trên thiết bị di động như vậy, chúng tôi xây dựng một mô hình phân quyền nhằm phân biệt an toàn giữa truy cập LAN và truy cập Internet toàn cầu. Chúng tôi triển khai mô hình này trên Android bằng cách tạo LANShield: một ứng dụng tinh chỉnh mô hình cấp quyền của Android và có khả năng giám sát, chặn truy cập LAN của ứng dụng thông qua giao diện mạng ảo. Chúng tôi sử dụng để kiểm thử thủ công 399 ứng dụng Android và phát hiện, trong số nhiều quan sát khác, 89 ứng dụng đã truy cập LAN một cách bất ngờ, và 93 ứng dụng thực hiện quét mạng. Trái ngược với Android, iOS đã tách biệt truy cập Internet cục bộ và toàn cầu, nhưng dựa trên một mô hình cấp quyền cục bộ mang tính độc quyền. Chúng tôi so sánh mô hình của chúng tôi và trình bày rất nhiều cách để ứng dụng có thể vượt qua quyền truy cập cục bộ của Apple. Cuối cùng, chúng tôi đã báo cáo tất cả phát hiện cho các nhà cung cấp có liên quan và hy vọng công trình của chúng tôi sẽ thúc đẩy việc áp dụng các mô hình cấp quyền mạnh mẽ hơn trên thiết bị di động.
+\end{abstract}
+
+% ===== Keywords =====
+\vspace{0.5cm}
+\noindent\textbf{Từ khóa:}
+LANShield, quyền truy cập ứng dụng di động, tường lửa ứng dụng, bảo mật mạng LAN
+
+\section{Introduction}  
+Mạng cục bộ gia đình được xem là những mạng khép kín, an toàn trước các tác nhân độc hại không có quyền truy cập vật lý. Do đó, thiết bị trong mạng cục bộ thường không được bảo vệ trước việc truy cập từ thiết bị khác ở trong cùng mạng. Ví dụ, bất cứ ai truy cập cùng mạng Wi-Fi có thể điều khiển loa Sonos và các loa thông minh khác dựa trên UPnP, bao gồm việc tăng/giảm âm lượng. Hơn thế nữa, các thiết bị Internet vạn vật (IoT) hiếm khi được cập nhật [35], khiến chúng trở nên dễ bị tổn thương và dễ trở thành mục tiêu của các cuộc tấn công trong LAN.
+
+Sự gia tăng của các ứng dụng không đáng tin cậy trên thiết bị di động của người dùng đang làm lung lay giả định rằng các kết nối trong LAN vốn dĩ đáng tin cậy: hiện tại, ứng dụng độc hại hoặc bị xâm nhập cho phép kẻ tấn công xâm nhập mạng LAN của nạn nhân mà không cần đến quyền truy cập vật lý. Ví dụ, mã độc Switcher và Roba.o được nhúng trong các ứng dụng di động độc hại và ấn công router Wi-Fi bằng cách brute-force mật khẩu admin, thay đổi cài đặt của máy chủ DNS, từ đó chuyển hướng toàn bộ truy vấn DNS sang máy chủ do kẻ tấn công kiểm soát [23, 60].
+
+Đáng tiếc, hiện không có một cơ chế phòng vệ công khai hoặc tiêu chuẩn hóa nào để ngăn chặn ứng dụng di động tấn công mạng LAN. Ví dụ, trên Android, hiện không có sự tách biệt giữa truy cập mạng LAN và truy cập mạng Internet toàn cầu, điều đó cho phép ứng dụng độc hại chỉ với quyền Internet thông thường có thể tấn công các thiết bị trong LAN. Để làm động lực và thiết lập nền tảng đánh giá các biện pháp phòng vệ, trước tiên chúng tôi triển khai bốn cuộc tấn công LAN trong một ứng dụng Android. Trong quá trình  đó, chúng tôi trở thành những người đầu tiên chứng minh rằng trong một ứng dụng Android chỉ với quyền truy cập Internet có thể chiếm được vị trí MitM giữa các thiết bị LAN. Trước đó, điều này chỉ có thực hiện trên các thiết bị đã root [21, 22, 29, 36, 37, 40, 67, 82]. Đáng chú ý nhất, chúng tôi lợi dụng vị trí MitM này để phá vỡ một dịch vụ SSH và brute-force mật khẩu của một ổ cắm điện thông minh.
+
+Để phòng vệ, chúng tôi xây dựng một mô hình toán học để phân biệt truy cập Internet cục bộ và toàn cầu. Chúng tôi hiện thực hóa mô hình này trong LANShield, một ứng dụng Android cho phép người dùng kiểm soát quyền truy cập LAN của các ứng dụng khác. LANShield thông báo cho người dùng khi một ứng dụng cố gắng truy cập LAN, cho phép người dùng loại bỏ các ứng dụng khỏi việc truy cập vào một phạm vi địa chỉ cụ thể. Tổng thể, LANShield tinh chỉnh quyền Internet của Android nhằm phân biệt giữa truy cập LAN và truy cập Internet toàn cầu.
+
+Để hiểu rõ tác động của mô hình truy cập LAN của chúng tôi khi được dùng làm cơ sở cho một quyền truy cập mạng cục bộ, cũng như để quan sát tổng quan hơn về điều kiện mà các ứng dụng di động truy cập vào mạng LAN, chúng tôi tiến hành kiểm thử và phân tích hành vi truy cập LAN của các ứng dụng bằng LANShield. Trái ngược với nghiên cứu trước, vốn dựa vào các hệ thống tự động để đánh giá hành vi truy cập LAN của ứng dụng [79], chúng tôi thử nghiệm thủ công nhằm hiểu sâu hơn các mô hình hành vi và đảm bảo bao phủ rộng trên cả ứng dụng lẫn mã nguồn. Cụ thể, chúng tôi trực tiếp tương tác với ứng dụng và quan sát ảnh hưởng đến truy cập LAN trong các tình huống: (1) ứng dụng chạy nền hoặc chạy trước màn hình, (2) người dùng đồng ý hoặc từ chối chính sách quyền riêng tư, và (3) người dùng cấp hoặc không cấp các quyền runtime nhất định. Tổng cộng, chúng tôi thực hiện 854 phiên kiểm thử, bao gồm 399 ứng dụng thuộc năm nhóm khác nhau. Chúng tôi phát hiện 89 ứng dụng truy cập LAN một cách bất ngờ. Chúng tôi cũng phát hiện 93 ứng dụng thực hiện quét mạng thông qua các giao thức khám phá dịch vụ, và 24 ứng dụng bất ngờ cố truy cập mọi địa chỉ IP trong toàn bộ LAN. Đáng chú ý, một phần đáng kể trong số những truy cập LAN này đến từ một bộ công cụ phát triển phần mềm (SDK) phục vụ mục đích kiếm tiền và có thể xảy ra ngay khi người dùng từ chối chính sách quyền riêng tư của ứng dụng. Chúng tôi so sánh kết quả này với kiểm thử tự động để nêu bật điểm mạnh và hạn chế của mỗi phương pháp.  
+
+Khác với Android, iOS có một quyền riêng để ngăn chặn ứng dụng chưa được cấp	 phép truy cập vào LAN. Mặc dù đây là một bước đi đúng hướng, nhưng thiết kế của nó lại không công khai, đồng nghĩa với việc các đảm bảo an ninh của nó không rõ ràng. Chúng tôi phân tích tính bảo mật của nó một cách có hệ thống và phát hiện ba phương pháp mới để vượt qua quyền này. Bên cạnh đó, khác với những bypass iOS từng được phát hiện trước đây, chúng tôi triển khai các bypass mới trong một ứng dụng minh chứng (PoC) sử dụng các công cụ phát triển tiêu chuẩn, đồng thời trình diễn tác động thực tế của chúng. Ví dụ, chúng tôi khai thác các bypass này để khiến router sử dụng máy chủ DNS độc hại. Chúng tôi đã báo cáo một cách có trách nhiệm các phát hiện này cho Apple và trình bày các biện pháp giảm thiểu cho từng bypass. Ngoài ra, chúng tôi còn dịch ngược phần triển khai quyền này và tài liệu hóa cơ chế hoạt động bên trong của nó.
+	
+Tóm lại, những đóng góp chính của chúng tôi gồm:
+
+-	Chúng tôi chứng minh qua bốn ví dụ tấn công rằng các ứng dụng độc hại trên thiết bị Android không root chỉ với quyền Internet có thể tấn công trực tiếp các thiết bị trong LAN hoặc chiếm vị trí MitM (Mục 3).
+
+-	Chúng tôi xác định thế nào được xem là truy cập LAN trong ngữ cảnh ứng dụng di động và phát triển LANShield, một ứng dụng tinh chỉnh mô hình cấp quyền của Android và chặn lưu lượng LAN (Mục 4). Chúng tôi công bố ứng dụng và mã nguồn.
+
+-	Chúng tôi thực hiện 854 bài kiểm tra thủ công bằng LANShield và so sánh với các phương pháp tự động (Mục 5).
+
+-	Chúng tôi phân tích và dịch ngược quyền truy cập mạng cục bộ của iOS và phát hiện nhiều bypass (Mục 6).\\
+Cuối cùng, chúng tôi trình bày các nghiên cứu liên quan trong Mục 7 và kết luận ở Mục 8.
+\section{Background}
+Phần này giới thiệu mô hình đe dọa chính của chúng tôi, các mô hình bảo mật của Android và iOS, cùng các giao thức khám phá dịch vụ thường dùng trong LAN.
+\subsection{Mô hình đe dọa: Ứng dụng độc hại}
+\textit{Mô hình đe dọa.}    Người dùng vô tình cài đặt một ứng dụng độc hại do kẻ tấn công kiểm soát,  ví dụ ứng dụng được ngụy trang thành ứng dụng hợp pháp. Tương tự, kẻ tấn công cũng có thể phát triển một SDK Trojan mà lập trình viên vô tình tích hợp vào ứng dụng của mình. Ứng dụng độc hại có thể thực hiện các thao tác I/O trong LAN, thường bị giới hạn bởi nền tảng ở tầng vận chuyển (TCP/UDP) và các yêu cầu ping (ICMP echo). Ngoài ra, ứng dụng có thể gửi/nhận gói multicast và broadcast. Kẻ tấn công không có quyền truy cập tầng liên kết vì điện thoại không root (ví dụ: không thể giả mạo ARP). Trên iOS, ứng dụng còn bị ràng buộc bởi hệ thống cấp quyền của Apple, yêu cầu người dùng cho phép truy cập LAN.\\
+\textit{Các loại đe dọa.}   Chúng tôi xem xét ba mục tiêu có thể của kẻ tấn công và ba dạng đe dọa tương ứng: T.1 Tấn công trực tiếp các thiết bị trong LAN để thay đổi hành vi của chúng; T.2 Quét mạng để thu thập thông tin người dùng và trích xuất dữ liệu cá nhân; T.3 Chiếm được vị trí MitM giữa các thiết bị trong mạng thông qua các giao thức multicast và broadcast.
+
+Ví dụ của mối đe dọa T.1 là việc mã độc Switcher [23] và Roba.o [60] tấn công router. Ví dụ của mối đe dọa T.2 là ứng dụng độc hại sử dụng các giao thức khám phá như multicast DNS (mDNS) và giao thức khám phá dịch vụ đơn giản (SSDP) để định danh mạng nội bộ. Chẳng hạn, Girish và các cộng sự đã giám sát thụ động 2335 ứng dụng di động và phát hiện ra rằng 9\% trong số đó thực hiện quét mạng gia đình [41]. Cuối cùng, ví dụ của mối đe dọa T.3 bao gồm việc chiếm quyền điều khiển dịch vụ mDNS, như được mô tả bởi Farrah [38] và cộng sự, cùng với các giao thức khám phá multicast và broadcast khác.
+\subsection{Mô hình bảo mật của Android}
+Android cho phép mã không tin cậy trên thiết bị, miễn là người dùng chủ động đồng ý bằng cách tải xuống và cài đặt ứng dụng đó. Nền tảng tuân theo mô hình “đồng thuận nhiều bên”, tức là hành động chỉ được thực hiện khi người dùng, nền tảng và nhà phát triển ứng dụng đều cho phép [66]. Các quyết định bảo mật được thực thi ngay tại ranh giới tiến trình. Android không tách biệt trong cùng tiến trình, do đó mã từ SDK bên thứ ba có cùng quyền với phần còn lại của ứng dụng. Có ba loại quyền chính [45]:\\
+\textbf{Quyền cấp khi cài đặt.} Quyền này được hiển thị cho người dùng trước khi cài đặt một ứng dụng và được cấp ngay khi ứng dụng được cài. Một loại của quyền cấp khi cài đặt là quyền thường với rủi ro thấp. Và ví dụ của quyền thường là quyền Internet.\\
+\textbf{Quyền cấp khi chạy ứng dụng.}   Quyền cấp khi chạy ứng dụng, còn được gọi là quyền nguy hiểm, yêu cầu sự đồng ý rõ ràng của người dùng trước khi nó có thể truy cập vào các tính năng hoặc dữ liệu nhất định, ví dụ như nhóm quyền vị trí.
+\\
+\textbf{Quyền đặc biệt.}    Những quyền được phân loại là đặc biệt sẽ yêu cầu người dùng phải chủ động kích hoạt trên một giao diện riêng, thường là thông qua một nút gạt (toggle). Các quyền này được thiết lập để bảo vệ những tài nguyên đặc biệt nhạy cảm và có thể được xem tại trang ‘Quyền truy cập ứng dụng đặc biệt’ trên điện thoại.
+\subsection{Mô hình bảo mật của iOS}
+Android và iOS có mô hình bảo mật tương tự nhau. Không có mã nguồn của bên thứ ba nào được thực thi trước khi người dùng cài đặt từ cửa hàng và mở nó lên. Giống như Android, tất cả mã nguồn của iOS chạy với cùng mức quyền hạn. the same permission level. Vì thế, một SDK độc hại được tích hợp bởi một nhà phát triển lành mạnh vẫn sẽ sở hữu các khả năng tương đương với ứng dụng chính. Apple cung cấp một hệ thống phân quyền tương tự Android: nhiều quyền yêu cầu sự đồng ý của người dùng, trong khi đó một số quyền ít nhạy cảm hơn sẽ được cấp khi cài đặt.
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\caption{\textbf{ Các hành động giao tiếp mạng nội bộ và việc liệu chúng có yêu cầu quyền mạng cục bộ của Apple hay không, theo Apple [73].\\}} 
+\small
+\label{tab:result}
+\begin{tabularx}{\columnwidth}{X c c}
+\hline
+Giao thức & Hành động  & Yêu cầu quyền \\
+\hline
+TCP & kết nối ra ngoài & \ding{51} \\ 
+& chấp nhận kết nối vào & \ding{55} \\
+UDP & gửi unicast,multicast,broadcast & \ding{51} \\
+& liên kết socket với đích & \ding{51} \\
+& nhận unicast & \ding{55} \\
+& nhận multicast, broadcast & \ding{51}\\
+\hline
+\end{tabularx}
+\end{table}
+
+Trái ngược với Google, Apple giới thiệu “Các kiểm soát mạng cục bộ riêng tư” trên iOS và iPadOS 14 vào năm 2020 [8]. Hệ thống tự động yêu cầu quyền khi một ứng dụng cố gắng truy cập LAN lần đầu. Apple lý giải cho quyền hạn này bằng cách lập luận rằng các ứng dụng có thể thu thập dữ liệu nhạy cảm về các thiết bị trên mạng LAN của người dùng và dùng nó để lập hồ sơ người dùng [8]. Họ định nghĩa một mạng nội bộ như một “mạng IP gắn liền với một giao diện với khả năng broadcast” [72]. Mọi địa chỉ IP trên một mạng như vậy đều được coi là một địa chỉ mạng cục bộ [72]. Bảng 1 liệt kê tất cả hoạt động giao tiếp mạng thuộc phạm vi của mô hình mạng nội bộ này. Tất cả các giao tiếp chiều đi tới mạng LAN sẽ yêu cầu quyền rõ ràng từ người dùng. Các kết nối unicast đến với UDP và TCP đều không bị hạn chế và không được coi là có hại. Hơn thế nữa, Apple tuyên bố rằng quyền này không chỉ ảnh hưởng tới các mạng ở cấp thấp mà còn mở rộng tới các API cấp cao như NSURLSession and WKWebView [73].
+\subsection{Giao thức khám phá dịch vụ}
+Trong mạng LAN, thiết bị có thể quảng cáo dịch vụ và cho phép người dùng cũng như các thiết bị khác có thể truy cập chúng. Trái ngược với DNS trên Internet, các host cục bộ không sở hữu tên cố định để mô tả dịch vụ của họ, vì thế chúng cần được quảng bá dịch vụ theo một phương thức khác.\\
+\textit{mDNS \& DNS-SD.} Giao thức mDNS được đề xuất trong dự thảo của tài liệu IETF [90], triển khai bởi Apple, và sau đó được định nghĩa chính thức trong RFC 6762 [26]. Giao thức này sử dụng địa chỉ multicast 224.0.0.251 và ff02::fb trên UDP cổng 5353, nó có thể kết hợp với Giao thức khám phá dịch vụ dựa trên DNS (DNS-SD) để tìm kiếm và quảng bá các dịch vụ trong mạng nội bộ theo mô hình phi tập trung [25]. Giao thức DNS-SD thường truy vấn tên miền dạng \texttt{a.\_tcp.local} hoặc \texttt{a.\_udp.local}, trong đó a là tên của dịch vụ yêu cầu. Từ năm 2021, Android cũng hỗ trợ phân giải tên miền .local bằng  mDNS [44]. Khi một host tham gia nhóm multicast,trước tiên nó sẽ truy vấn tất cả các bản ghi tài nguyên mà nó muốn cấp phát, ví dụ hostname, tên dịch vụ, để đảm bảo rằng không có không có host khác trong mạng LAN chiếm dụng chúng [26]. Quá trình này gọi là pha thăm dò (probing phase). Nếu không nhận được phản hồi nào, host sẽ gửi gói multicast với bản ghi tài nguyên đã đăng kí của nó. Quá trình gọi là pha thông báo (announcing phase). Việc sở hữu một hostname cho phép một host quảng cáo dịch vụ mà các client LAN khác có thể truy cập như SSH, HTTP,… Khi một host trong mạng LAN muốn khám phá một dịch vụ, họ có thể gửi một truy vấn mDNS cho loại dịch vụ đặc biệt, ví dụ như \texttt{\_http.\_tcp.local} [25]. Khi một bản ghi xung đột được xác định, host cung cấp dịch vụ sẽ quay lại pha thăm dò và pha thông báo, người chiến thắng sẽ được giữ lại bản ghi bị xung đột đó, và người thua cuộc sẽ phải sửa đổi bản ghi đó. Hành động truy vấn này sẽ kích hoạt các host đang cung cấp dịch vụ phản hồi lại, và thiết bị  trong nhóm multicast sẽ cập nhật lại bộ nhớ đệm để ghi nhận các dữ liệu mới tìm thấy. Linux triển khai mDNS/UPnP sử dụng Avahi [17], trong khi Apple gọi bản triển khai của họ là Bonjour [7].\\ \\
+\textit{SSDP/UPnP.} SSDP sử dụng địa chỉ multicast 239.255.255.250, ff02::c (link-local Ipv6), và ff05::c (site-local Ipv6) trên cổng 1900 để khám phá thiết bị cục bộ. Giao thức này hoạt động dựa trên thông điệp HTTP, đặc biệt là các yêu cầu M-SEARCH, và được sử dụng trong UPnP [2, 5]. 
+
+\section{Động lực: Các cuộc tấn công thiết bị LAN}
+Mạng cục bộ thường bao gồm các thiết bị nhạy cảm như camera IP, cùng tồn tại trong một mạng với điện thoại thông minh đã được cài đặt nhiều ứng dụng khác nhau. Người dùng không biết rằng ứng dụng chỉ cần quyền Internet thông thường (quyền cấp khi cài đặt) vẫn có thể giám sát mạng một cách thụ động, tận dụng vị trí MitM, hoặc thậm chí tấn công thiết bị khác. Để làm nổi bật sự cần thiết của một cơ chế cấp quyền Internet chặt chẽ hơn, phần này sẽ chứng minh cách các ứng dụng độc hại không có quyền root có thể xâm phạm mạng LAN. Đặc biệt hơn nữa, chúng tôi trình bày bốn ví dụ tấn công.
+
+Đầu tiên , chúng tôi thực hiện hai cuộc tấn công trực tiếp vào các thiết bị trong mạng LAN. Cuộc tấn công đầu tiên thay đổi cài đặt DNS của router, trong khi cuộc tấn công thứ hai chiếm quyền truy cập tới camera IP. Thứ hai, chúng tôi thực hiện hai cuộc tấn công MitM. Cuộc tấn công đầu tiên nhắm vào các dịch vụ mDNS và cho phép các ứng  dụng độc hại chiếm được vị trí MitM trong mạng LAN, trong khi đó cuộc tấn công thứ hai chiếm một vị trí MitM giữa một client và một ổ cắm điện thông minh sử dụng giao thức broadcast tùy chỉnh trên nền UDP.
+
+\subsection{Tấn công thiết bị LAN trực tiếp}
+Chúng tôi minh họa cách một ứng dụng Android độc hại có thể trực tiếp tấn công thiết bị trong mạng LAN, tương ứng với mối đe dọa loại T.1.
+\subsubsection{Tấn công router}    
+Trong cuộc tấn công đầu tiên, chúng tôi đã phát triển một ứng dụng Android PoC có khả năng cấu hình lại cài đặt của mẫu router gia đình phổ biến. Router mục tiêu, TP-Link WR841N cho phép cấu hình thông qua giao diện web và sử dụng thông tin đăng nhập mặc định của nhà sản xuất. Để tiến hành cuộc tấn công, ứng dụng của chúng tôi sử dụng ba yêu cầu HTTP: một để đăng nhập, một để cập nhật cài đặt DNS, và một để khởi động lại thiết bị. Những tấn công khả thi khác bao gồm: 1) thiết lập giao diện VPN để điều hướng toàn bộ lưu lượng Internet qua máy chủ do kẻ tấn công kiểm soát, 2) vô  hiệu hóa truy cập mạng, và 3) tải lên một bản firmware đã bị can thiệp để thực thi mã tùy ý hoặc giành quyền kiểm soát lâu dài đối với router. Lưu ý rằng các cuộc tấn công tương tự cũng đã được ghi nhận trong thực tế [23,60]. Một biến thể iOS của cuộc tấn công router này cũng đã được triển khai, nhờ vào một kỹ thuật bypass trên iOS sẽ được thảo luận sau ở mục 6.2.2.
+\subsubsection{Tấn công một IP camera}
+Trong cuộc tấn công thứ hai, chúng tôi nhắm mục tiêu vào một máy quay video IP trong mạng LAN.  Cuộc tấn công này dựa trên công việc dịch ngược của [89], được điều chỉnh cho Android.  Ứng dụng độc hại trước tiên quét mạng con IP cục bộ để khám phá thiết bị bằng giao thức tùy chỉnh dựa trên UDP.  Sau đó, ứng dụng độc hại có thể theo dõi quá trình thiết lập phiên tùy chỉnh không được mã hóa và không được xác thực của camera IP. 
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img1.png}
+\caption{Dùng mDNS tấn công tên dịch vụ}
+\label{fig:example}
+\end{figure}
+
+\subsection{Chiếm vị trí MitM với ứng dụng di động}
+Tiếp theo, chúng tôi sẽ minh họa cách một ứng dụng Android độc hại chỉ với quyền Internet thông thường được cấp khi cài đặt có thể lợi dụng các giao thức dựa trên multicast và broadcast để chiếm lấy vị trí MitM. Thông qua vị trí MitM, kẻ tấn công có thể làm gián đoạn, thu thập đặc trưng và khai thác các thiết bị và dịch vụ trong mạng LAN. Kiểu tấn công này thuộc mối đe dọa loại T.3, nhưng cũng thuộc mối đe dọa loại T.2, bởi vì giao thức broadcast và multicast có thể được sử dụng để lấy đặc trưng mạng LAN một cách thụ động (ví dụ: nghe các gói tin broadcast, multicast và lấy thông tin như các dịch vụ được cung cấp trong mạng).
+\subsubsection{Tấn công mDNS} 
+Chúng tôi chỉ ra rằng một ứng dụng độc hại có thể gửi thông điệp phản hồi mDNS, thông báo rằng hiện một tên dịch vụ đã được cấp cho một host khác trong mạng. Điều này buộc các máy chủ cung cấp dịch vụ phải từ bỏ dịch vụ của mình và sử dụng một dịch vụ mới, cho phép kẻ tấn công mạo danh máy chủ và cung cấp dịch vụ.
+
+Trong các thử nghiệm của mình, chúng tôi đã xác định rằng một số triển khai, chẳng hạn như Avahi Linux, có thể không quay lại giai đoạn thăm dò (probing phase) sau khi nhận được các phản hồi mDNS xung đột. Thay vào đó, chúng sẽ gửi thông điệp mDNS “goodbye” cho tất cả các dịch vụ của chúng dưới tên máy chủ đó. Những thông điệp “goodbye” này là các thông điệp mDNS phản hồi trong đó các bản ghi tài nguyên trong phần phản hồi có TTL bằng 0, điều này sẽ khiến cho các client trong nhóm xóa đi hostname và dịch vụ từ bộ nhớ đệm của họ 1 giây sau khi tin nhắn được gửi [26]. Nếu một quảng cáo được nhận cho hostname đó trước khi 1 giây trôi qua, hostname đó có thể được “cứu”, nghĩa là tất cả các bản ghi tài nguyên sắp hết hạn sẽ được phục hồi. Kết quả là một thiết bị cố gắng phân giải dịch vụ sẽ không nhận được địa chỉ của kẻ tấn công, bởi vì dịch vụ đã bị loại bỏ trong bộ nhớ đệm của tất cả các thiết bị. Sau khi gửi thông điệp “goodbye”, host cung cấp dịch vụ sẽ có được hostname mới và gửi quảng cáo dịch vụ.
+
+Để vượt qua điều này, chúng tôi đã tinh chỉnh cuộc tấn công bằng tên dịch vụ của Farrah và cộng sự [38], dẫn đến một cuộc tấn công với hai điểm khác biệt: 1) cuộc tấn công không chỉ ép buộc host cung cấp dịch vụ chuyển thành một dịch vụ khác, mà còn do cách triển khai Avahi khiến chúng không được phép tạo bất cứ dịch vụ cố định nào trong  mạng., và 2) cuộc tấn công này hoạt động đối với máy chủ cung cấp dịch vụ đã gửi các thông điệp “goodbye” khi phát hiện các bản ghi xung đột. Cuộc tấn công mDNS được minh họa trong Hình 1. Ở bước 1, kẻ tấn công sẽ truy vấn một loại dịch vụ đặc biệt, ví dụ dịch vụ \texttt{\_http.\_tcp.local}, thu được tên dịch vụ và hostname do máy chủ cung cấp dịch vụ gửi ở bước 2. Ở bước 3, kẻ tấn công sẽ gửi các phản hồi truy vấn giống hệt với phản hồi của máy chủ dịch vụ, chỉ thay đổi địa chỉ IP của bản ghi A thành địa chỉ của kẻ tấn công và đặt TTL của tất cả các bản ghi tài nguyên bằng 1. Sau khi máy chủ cung cấp dịch vụ phát hiện xung đột, nó sẽ gửi một thông điệp “goodbye” và cố gắng lấy một tên dịch vụ và hostname mới, như được thể hiện ở bước 4 và 5. Sau đó, kẻ tấn công sẽ chờ 1 giây để đảm bảo rằng địa chỉ của máy chủ cung cấp dịch vụ đã bị loại bỏ khỏi bộ nhớ đệm của nhóm [26]. Trong bước 6, kẻ tấn công có thể chiếm lại tên dịch vụ và hostname ban đầu với TTL dài hơn, ví dụ TTL bằng 3000, để duy trì vị trí MitM dài hơn (ví dụ: 3000 giây).
+
+Kẻ tấn công đặt TTL thành 1 ở bước 3 vì nhóm multicast nhận một trong những gói tin này sau thông điệp “goodbye”
+ở bước 4, thì các bản ghi chỉ được giữ trong 1 giây trước khi tất 
+cả  các bản ghi tài nguyên bị xóa. Nếu không, kẻ tấn công phải chờ trong một khoảng thời gian dài hơn.
+
+Khi máy chủ cung cấp dịch vụ lấy được tên máy chủ và tên dịch vụ mới, kẻ tấn công lặp lại quá trình tương tự. Đối với dịch vụ và tên máy chủ mà máy chủ cung cấp dịch vụ cố gắng lấy, kẻ tấn công quảng cáo nó dưới một địa chỉ giả mạo, có thể là ngẫu nhiên, như được thể hiện ở bước 7. Điều này sẽ làm cho máy chủ cung cấp dịch vụ phát hiện xung đột, nhưng các client tiềm năng sẽ không ánh xạ các tên máy chủ và tên dịch vụ mới tới kẻ tấn công, cho phép kẻ tấn công tiếp tục duy trì vị trí MitM bằng cách sử dụng máy chủ và tên dịch vụ ban đầu.
+
+Cuối cùng, trong quá trình thử nghiệm, chúng tôi xác định rằng việc triển khai mDNS Avahi trên Linux sẽ thiết lập một giới hạn tốc độ sau 8 lần xung đột mDNS liên tiếp. Điều này có nghĩa là ứng dụng độc hại sẽ duy trì vị trí MitM độc quyền cho một dịch vụ cụ thể trong một khoảng thời gian dài. Chúng tôi cung cấp một \href{https://youtu.be/zerQoX2ji6o?si=7kitxjeVi3tQdavs}{video YouTube} trình diễn cuộc tấn công dịch vụ đối với một máy chủ Avahi cung cấp dịch vụ SSH. 
+\subsubsection{3.2.2  Ổ cắm điện thông minh}
+Đối với ví dụ thứ hai, chúng tôi chứng minh rằng một ứng dụng Android độc hại có thể kiểm soát một ổ cắm điện thông minh Kankun không an toàn. PoC của chúng tôi là phiên bản sửa đổi của tập lệnh Python [4] được điều chỉnh cho Android. Nó phản hồi cho giao thức UDP broadcast tùy chỉnh của Kankun để chiếm vị trí MitM, điều này cho phép nó chặn các gói tin điều khiển. Bởi vì ổ cắm điện thông minh sử dụng một khóa AES cố định để mã hóa tất cả các gói tin điều khiển, ứng dụng PoC của chúng tôi có thể giải mã mật khẩu của ổ cắm điện, và sử dụng mật khẩu khôi phục, điều khiển từ xa ổ cắm điện thông minh.
+\subsubsection{Các quyền yêu cầu}
+Theo như tài liệu của Android, trên một số thiết bị, khóa multicast phải được đặt để nhận lưu lượng một cách đáng tin cậy [48]. Nếu không, ngăn xếp Wi-Fi của các thiết bị sẽ loại bỏ các gói tin multicast và broadcast đến. Để đặt khóa multicast, ứng dụng yêu cầu quyền \texttt{CHANGE\_WIFI\_MULTICAST\_STATE}. Dù vậy, khi thử nghiệm cuộc tấn công của chúng tôi trên thiết bị Android, nó luôn luôn thành công dù không yêu cầu khóa multicast hay quyền. Để xác thực điều này, chúng tôi ép buộc đóng tất cả các ứng dụng và vào chế độ tiết kiệm pin cực đại để chắc chắn rằng cuộc tấn công vẫn thành công khi không một ứng dụng nào giữ một khóa multicast. Vì thế, chúng tôi đoán trên hầu hết thiết bị, ngăn xếp Wi-Fi mặc định chuyển các khung multicast/broadcast tới nhân Android. Tóm lại, ứng dụng độc hại chỉ cần yêu cầu quyền INTERNET được sử dụng rộng rãi để thực hiện tấn công multicast và broadcast.
+\subsection{Vấn đề bảo mật mạng LAN vẫn chưa được giải quyết}
+Như đã chứng minh trong phần này, kẻ tấn công có thể khai thác lỗ hổng giữa quyền truy cập mạng LAN và quyền truy cập mạng Internet toàn cầu trên điện thoại Android để chiếm vị trí MitM giữa các thiết bị hoặc thậm chí tấn công trực tiếp chúng. Việc tách biệt truy cập mạng LAN khỏi Internet toàn cầu sẽ cho phép người dùng ngăn chặn những ứng dụng không đáng tin khỏi việc truy cập những thông tin riêng tư nhạy cảm trong mạng LAN trong khi  vẫn cho phép chúng truy cập Internet.
+
+Đáng tiếc, không có một mô hình nào cho ứng dụng di động tách biệt một cách bảo mật mạng LAN khỏi truy cập Internet toàn cầu. Hơn thế nữa, ứng dụng tường lửa hiện hành như NetGuard không có chức năng phân biệt giữa truy cập LAN và truy cập Internet [19]. Mặc dù iOS có một quyền truy cập mạng cục bộ, cách triển khai và thiết kế của nó không được công khai, làm cho các đảm bảo về vấn đề bảo mật không rõ ràng. Trong tài liệu này, chúng tôi giải quyết lỗ hổng đó bằng cách định nghĩa một mô hình cho ứng dụng di động tách biệt an toàn mạng LAN khỏi truy cập Internet, giống như Quyền truy cập mạng cá nhân (PNA) dành cho trình duyệt [78]. Chúng tôi triển khai mô hình này trên Android trong một ứng dụng gọi là LANShield, nghiên cứu về hành vi trong mạng LAN của ứng dụng Android sử dụng LANShield, và phân tích tính bảo mật của quyền mạng cục bộ trên iOS trong ngữ cảnh của mô hình truy cập LAN của chúng tôi.
+\section{Mô hình và triển khai trên Android cho bảo mật mạng LAN}
+Trong phần này, đầu tiên chúng tôi định nghĩa một mô hình dựa trên cách thức nó tách biệt an toàn giữa LAN và truy cập Internet toàn cầu. Tiếp theo chúng tôi triển khai mô hình trên Android bằng việc tạo ứng dụng LANShield, một ứng dụng giám sát và kiểm soát quyền truy cập tới mạng LAN của các ứng dụng khác, nó được thiết kế để có thể được sử dụng kể cả khi người dùng không biết về công nghệ. Chúng tôi xác thực tính bảo mật của nó bằng việc xác nhận rằng nó ngăn chặn được cuộc tấn công ở Mục 33. Trong phần tiếp theo, chúng tôi sẽ sử dụng LANShield để nghiên cứu hành vi truy cập LAN của các ứng dụng Android.
+\subsection{Mô hình truy cập LAN}
+Để tách biệt mạng LAN khỏi truy cập Internet toàn cầu, chúng tôi cần một định nghĩa chính xác về truy cập LAN; cụ thể là cần mô hình truy cập LAN. Một định nghĩa ngây thơ nhưng không an toàn là chỉ coi mạng cục bộ là một subnet gắn với một giao diện mạng, ví dụ giao diện Internet hoặc Ethernet. Định nghĩa này sẽ cho phép một ứng dụng trong mạng với subnet 192.168.1.0/24 truy cập 192.168.2.1 mà không bị coi là truy cập LAN, bởi vì địa chỉ không thuộc về của một subnet gắn với giao diện mạng. Mặc dù địa chỉ sau không thuộc về một mạng cục bộ được kết nối trực tiếp, nhưng hoàn toàn có thể tồn tại cấu hình mạng với nhiều mạng cục bộ có thể truy cập lẫn nhau. Chẳng hạn, nếu người dùng gắn một bộ định tuyến thứ hai vào bộ định tuyến do nhà cung cấp dịch vụ Internet cung cấp, thì LAN của người dùng sẽ bao gồm nhiều mạng cục bộ và nhiều subnet, và việc truy cập các thiết bị trong bất kỳ subnet nào trong số đó đều nên được coi là truy cập mạng cục bộ.
+
+Trong mô hình mạng LAN di động, chúng tôi định nghĩa truy cập mạng cục bộ là bất kỳ subnet nào gắn với một giao diện mạng và là một tập hợp các dải subnet riêng tư hoặc cục bộ. Nói chung, chúng tôi coi các địa chỉ cục bộ, riêng tư, các địa chỉ broadcast và multicast (không toàn cục) là truy cập LAN. Thuật ngữ cục bộ đề cập đến tất cả các địa chỉ private-use và địa chỉ link-local thường được sử dụng để tương tác với LAN, thuật ngữ riêng tư đề cập đến các địa chỉ riêng tư không thể định tuyến toàn cục như được IANA định nghĩa [20]. Tổng hợp lại, các dải sau đây luôn được coi là truy cập LAN trong mô hình của chúng tôi (xem thêm Bảng 4 trong Phụ lục ):\\
+\textit{Địa chỉ cục bộ.}  Đối với IPv4, một dải địa chỉ dùng riêng được định nghĩa trong RFC1918 [69], ví dụ bao gồm subnet 192.168.0.0/16. Đối với IPv6, dải site-local fec0::/10 có mục đích tương tự, và các địa chỉ này chỉ hợp lệ trong phạm vi một tổ chức, tức là các bộ định tuyến không được chuyển tiếp các gói tin như vậy ra ngoài tổ chức của họ [31]. Ngoài ra còn có các địa chỉ cục bộ duy nhất (unique local addresses) trong subnet fc00::/7, là các địa chỉ kế nhiệm của các địa chỉ IPv6 site-local (nay đã bị loại bỏ) [52, 58]. Các địa chỉ link-local cũng được coi là truy cập LAN cho cả IPv4 và IPv6, với các subnet lần lượt là 169.254.0.0/16 và fe80::/10 [24, 32].\\
+\textit{Địa chỉ riêng tư.} Lưu lượng đến các địa chỉ không thể định tuyến toàn cục, tức là các địa chỉ riêng tư, cũng được coi là truy cập LAN. Mặc dù các địa chỉ này thường không được sử dụng cho truy cập LAN, các mạng bị cấu hình sai hoặc không theo chuẩn vẫn có thể sử dụng chúng. Điều này bao gồm các dải dùng cho benchmark [1, 30], tài liệu [15, 34, 59], các địa chỉ IPv6 chỉ dùng để loại bỏ (discard-only) [55], tiền tố anycast cho relay 6in4 [57, 87], và tiền tố định tuyến phân đoạn IPv6 [61]. Đối với IPv4, chúng tôi còn coi subnet IETF 192.0.0.0/24 [28] là truy cập LAN vì hầu hết các địa chỉ trong đó không thể định tuyến toàn cục.\\
+\textit{Địa chỉ multicast và broadcast.}   Tất cả lưu lượng multicast và broadcast IPv4, và tất cả lưu lượng multicast IPv6, bao gồm lưu lượng hướng tới các đích multicast toàn cục, đều được coi là truy cập LAN [32].\\
+\textit{So sánh với PNA.}   So với PNA dành cho trình duyệt [78], vốn nhằm ngăn các trang web tấn công các thiết bị trong mạng nội bộ của người dùng thông qua trình duyệt, chúng tôi không coi dải địa chỉ NAT cấp nhà mạng (Carrier-Grade NAT), tức 100.64.0.0/10, là truy cập LAN. Lý do là chúng tôi quan sát thấy nhiều ứng dụng ở một số quốc gia truy cập các dải IP này trong quá trình sử dụng bình thường. Một khác biệt thứ hai là PNA chỉ bao gồm một dải địa chỉ riêng tư, cụ thể là dải benchmark 198.18.0.0/15 [1], trong khi chúng tôi bao gồm 15 dải riêng tư (xem Bảng 4). Khác biệt cốt yếu thứ ba là các dải loopback 127.0.0.0/8 và ::1/128 được coi là truy cập riêng tư trong PNA, trong khi chúng không được coi là truy cập LAN trong mô hình của chúng tôi. Mặc dù lưu lượng loopback cũng có thể là một mối quan ngại về bảo mật [64, 91], chúng tôi coi việc bảo vệ giao tiếp liên ứng dụng trên cùng thiết bị là một vấn đề độc lập, và ở đây tập trung vào kiểm soát truy cập tới các thiết bị trong LAN. Thứ tư, mô hình của chúng tôi bao gồm các dải broadcast và multicast cho cả IPv4 và IPv6. Cuối cùng, chúng tôi cũng bao gồm dải địa chỉ site-local (nay đã bị loại bỏ) fec0::/10 vì các thiết bị cũ hơn vẫn có thể sử dụng nó.
+\subsection{Triển khai trên Android: LANShield}
+Chúng tôi triển khai mô hình truy cập LAN trên Android bằng cách tạo ra LANShield. Ứng dụng tách biệt lưu lượng LAN và lưu lượng Internet toàn cầu, cải tiến hiệu quả quyền truy cập quyền truy cập Internet của Android. LANShield thực hiện điều này bằng cách chặn toàn bộ lưu lượng được gửi tới LAN từ các ứng dụng không được phép truy cập LAN và chuyển hướng lưu lượng đó đến một điểm nhận vô hiệu (sink). Người dùng có thể lựa chọn những ứng dụng nào sẽ bị chặn quyền truy cập LAN.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img2.png}
+\caption{Tổng quan về tất cả các thành phần của LANShield.}
+\label{fig:example}
+\end{figure}
+\subsubsection{Thiết kế}
+Ứng dụng của chúng tôi tạo ra một giao diện mạng ảo (thiết bị TUN) đóng vai trò như một điểm thu cho lưu lượng bị chặn. Chúng tôi cập nhật bảng định tuyến của thiết bị để chuyển lưu lượng được gửi đến các địa chỉ hoặc subnet cụ thể dựa trên mô hình truy cập LAN được thảo luận trong Mục 3 - đến điểm thu này. Ngoài ra, chúng tôi thêm các quy tắc định tuyến để loại trừ lưu lượng từ các ứng dụng được phép truy cập LAN, không cho chúng bị định tuyến qua giao diện mạng ảo. Việc thêm và cấu hình thiết bị mạng ảo được triển khai bằng API VpnService và không yêu cầu quyền root cũng như không cần phiên bản Android đã bị chỉnh sửa. Các công trình trước đây đã sử dụng cơ chế tương tự để chặn và giám sát lưu lượng Internet trên Android [62, 65, 76, 81].
+
+Tổng quan về cách LANShield hoạt động được minh họa trong Hình 2. Trong ví dụ thứ nhất (phía trên, các mũi tên màu xám), (1) một ứng dụng tạo lưu lượng hướng đến một địa chỉ Internet công cộng. (2) Android định tuyến lưu lượng này qua giao diện Wi-Fi (wlan0), bỏ qua LANShield. (3) Lưu lượng được truyền đến điểm truy cập và (4) được chuyển tiếp ra Internet.
+Trong ví dụ thứ hai, (1) một ứng dụng gửi lưu lượng đến một địa chỉ cục bộ. (6) Nếu ứng dụng bị chặn truy cập LAN, Android sẽ định tuyến lưu lượng đó đến giao diện TUN (tun0). (7) LANShield chặn lưu lượng này, ghi lại siêu dữ liệu, tùy chọn thông báo cho người dùng, và loại bỏ gói tin. Lưu lượng cục bộ từ các ứng dụng được cho phép rõ ràng sẽ không bị định tuyến qua giao diện TUN mà thay vào đó tuân theo các bước giống như lưu lượng Internet công cộng: nó được gửi đến điểm truy cập (3) và được chuyển tiếp vào mạng cục bộ (5). Điều này đảm bảo rằng không có chi phí phụ nào được tạo ra cho lưu lượng mà người dùng không muốn chặn.
+
+Tổng quan về cách LANShield hoạt động được minh họa trong Hình 2. Trong ví dụ thứ nhất (phía trên, các mũi tên màu xám), (1) một ứng dụng tạo lưu lượng hướng đến một địa chỉ Internet công cộng. (2) Android định tuyến lưu lượng này qua giao diện Wi-Fi (wlan0), bỏ qua LANShield. (3) Lưu lượng được truyền đến điểm truy cập và (4) được chuyển tiếp ra Internet.
+
+Trong ví dụ thứ hai, (1) một ứng dụng gửi lưu lượng đến một địa chỉ cục bộ. (6) Nếu ứng dụng bị chặn truy cập LAN, Android sẽ định tuyến lưu lượng đó đến giao diện TUN (tun0). (7) LANShield chặn lưu lượng này, ghi lại siêu dữ liệu, tùy chọn thông báo cho người dùng, và loại bỏ gói tin. Lưu lượng cục bộ từ các ứng dụng được cho phép rõ ràng sẽ không bị định tuyến qua giao diện TUN mà thay vào đó tuân theo các bước giống như lưu lượng Internet công cộng: nó được gửi đến điểm truy cập (3) và được chuyển tiếp vào mạng cục bộ (5). Điều này đảm bảo rằng không có chi phí phụ nào được tạo ra cho lưu lượng mà người dùng không muốn chặn.
+\subsubsection{Chính sách truy cập ứng dụng}
+LANShield cho phép người dùng kiểm soát những ứng dụng nào có thể truy cập LAN. Một chính sách mặc định toàn cục sẽ chặn hoặc cho phép lưu lượng LAN, với các thiết lập riêng biệt cho ứng dụng hệ thống và ứng dụng không phải hệ thống. Người dùng có thể ghi đè thiết lập này cho từng ứng dụng. Ví dụ, người dùng có thể cấu hình LANShield để mặc định chặn toàn bộ truy cập LAN của các ứng dụng không phải hệ thống. Khi một ứng dụng không phải hệ thống lần đầu tiên cố gắng truy cập LAN, LANShield sẽ hiển thị một thông báo yêu cầu người dùng thiết lập chính sách cho ứng dụng đó, tương tự như các hộp thoại quyền runtime của Android, xem Hình 6 trong Phụ lục.	
+\subsubsection{Intercepted Address Ranges}
+Chúng tôi chặn lưu lượng theo mô hình LAN được định nghĩa trong Mục 4.1. Nói cách khác, chúng tôi lặp qua tất cả các giao diện và chặn lưu lượng đến (các) subnet gắn với từng giao diện, điều này đặc biệt quan trọng đối với IPv6 vì các mạng cục bộ có thể sử dụng các địa chỉ có thể định tuyến toàn cục. Ngoài ra, chúng tôi chặn lưu lượng đến tất cả các dải được liệt kê trong Bảng 4 của Phụ lục. 
+\subsubsection{Evaluation}
+Trong quá trình đánh giá tính bảo mật của LANShield, chúng tôi xem xét khả năng của hệ thống trong việc ngăn chặn lưu lượng độc hại nhắm vào mạng LAN. Cụ thể, chúng tôi kiểm tra liệu LANShield có thể phát hiện và ngăn chặn lưu lượng LAN độc hại do các ứng dụng độc hại được phát triển trong Mục 3 tạo ra hay không. Trong cả bốn cuộc tấn công, LANShield đều thông báo thành công cho người dùng về nỗ lực truy cập LAN của ứng dụng độc hại. Hơn nữa, nếu người dùng chọn chặn lưu lượng LAN, các cuộc tấn công trở nên không khả thi.
+\subsubsection{Open access}
+Chúng tôi sẽ phát hành LANShield dưới dạng phần mềm mã nguồn mở, cho phép các nhà nghiên cứu nghiên cứu hành vi LAN của các ứng dụng Android. Ngoài ra, chúng tôi công bố ứng dụng trên các cửa hàng Google Play và F-Droid, cung cấp cho người dùng khả năng kiểm soát những ứng dụng nào được phép truy cập LAN của họ. Hình 7 chứa các ảnh chụp màn hình giao diện người dùng của LANShield.
+\subsection{Dữ liệu thu thập được bởi LANShield}
+LANShield ghi log metadata cho mỗi gói tin bị chặn. Cụ thể, nó ghi lại địa chỉ IP đích và số cổng, giao thức tầng vận chuyển (ví dụ: TCP/UDP/ICMP), UID của ứng dụng gửi, và dấu thời gian. Người dùng có thể xem metadata này trong giao diện LANShield, nơi lưu lượng bị chặn được nhóm theo từng ứng dụng. Ngoài ra, còn có tùy chọn xuất metadata đã ghi ra một tệp JSON.
+\subsection{Đánh giá hiệu năng}
+Chúng tôi đánh giá mức tiêu hao năng lượng của LANShield về pin, bộ nhớ và hiệu năng mạng bằng thiết bị Pixel 9 Pro.
+\subsubsection{Tiêu hao năng lượng}
+Chúng tôi đo mức tiêu thụ năng lượng của LANShield trong các trường hợp sử dụng khác nhau để xác định các chi phí tiềm ẩn về pin (xem Hình 9 trong Phụ lục). Đối với mỗi trường hợp, chúng tôi thu thập mười phép đo, mỗi phép đo kéo dài 10 phút, sử dụng Power Profiler [49], ghi nhận mức tiêu thụ năng lượng của CPU, WLAN, Disk và Memory. Chúng tôi áp dụng các kiểm định t để đánh giá ý nghĩa thống kê giữa các kịch bản. Trong thí nghiệm đầu tiên, chúng tôi so sánh (1) một ứng dụng gửi các gói UDP có kích thước MTU tối đa với tốc độ 1.000 gói/giây khi LANShield cho phép lưu lượng, và (2) cùng ứng dụng đó khi LANShield bị vô hiệu hóa. Không quan sát thấy chi phí phụ trội đáng kể nào (giá trị p > 0,65 đối với tất cả các thành phần). Trong thí nghiệm thứ hai, chúng tôi đánh giá mức tiêu thụ năng lượng trong hai kịch bản: (1) một ứng dụng quét một subnet /24 mỗi phút khi LANShield chặn lưu lượng, và (2) cùng ứng dụng đó khi LANShield bị vô hiệu hóa. Trong trường hợp này, chúng tôi quan sát thấy sự khác biệt có ý nghĩa thống kê đối với CPU, memory và WLAN (p < 0,0001 đối với cả ba). Cụ thể hơn, mức tiêu thụ năng lượng của CPU và memory tăng lần lượt khoảng 26\% và 13\% khi LANShield chặn lưu lượng LAN, trong khi mức sử dụng WLAN giảm 18\%. Điều này cho thấy LANShield làm giảm mức tiêu thụ năng lượng của WLAN bằng cách chặn lưu lượng, nhưng lại làm tăng mức tiêu thụ pin của CPU và memory khi xử lý lưu lượng đó.
+\subsubsection{Tiêu hao bộ nhớ}
+Để ước lượng mức sử dụng bộ nhớ của LANShield, chúng tôi theo dõi mức tiêu thụ bộ nhớ của LANShield trong 5 phút ở ba kịch bản và lấy một giá trị mẫu mỗi 30 giây, thu được 10 giá trị cho mỗi kịch bản. Chúng tôi so sánh: (1) một ứng dụng gửi 1k gói UDP kích thước MTU tối đa mỗi giây tới một máy chủ trong LAN trong khi LANShield chặn lưu lượng, (2) hai ứng dụng mỗi ứng dụng gửi 1k gói trong khi LANShield chặn lưu lượng, và (3) LANShield được bật nhưng không có lưu lượng nào được gửi. Trong các kịch bản 1, 2 và 3, mức tiêu thụ bộ nhớ trung bình của ứng dụng lần lượt là 29.1 MB, 28.66 MB và 25.91 MB, với độ lệch chuẩn lần lượt là 1.11, 1.18 và 0.03. Hơn nữa, chúng tôi xác định có sự khác biệt có ý nghĩa thống kê khi LANShield chặn 1k và 2k gói so với khi không có lưu lượng nào được gửi (p < 0.0001 cho cả hai), nhưng không có sự khác biệt có ý nghĩa thống kê khi LANShield chặn 1k so với 2k gói. Điều này cho thấy LANShield gây ra mức tiêu thụ bộ nhớ bổ sung do việc ghi lại metadata của lưu lượng bị chặn, và mức tiêu thụ này không nhất thiết tăng theo lượng lưu lượng được xử lý.
+\subsubsection{Lưu lượng mạng}
+Chúng tôi đo chuẩn tốc độ truyền và bitrate của thiết bị bằng iPerf3 [3] bằng cách gửi lưu lượng TCP đến một máy chủ trong LAN của chúng tôi và thu thập 10 phép đo cho các trường hợp LANShield bị vô hiệu hóa so với được bật. Chúng tôi thực hiện một phép kiểm định t hai phía và không tìm thấy sự khác biệt có ý nghĩa thống kê nào. Điều này là điều được mong đợi; lưu lượng mạng được cho phép vẫn được định tuyến như bình thường, khiến tốc độ truyền và bitrate không bị ảnh hưởng. Để xác định bất kỳ tác động tiềm năng nào lên lưu lượng toàn cục, chúng tôi đo chuẩn tốc độ truyền và bitrate trong các kịch bản mà hai tiến trình gửi lưu lượng toàn cục và cục bộ đồng thời khi LANShield ở các trạng thái: (1) cho phép lưu lượng LAN, (2) bị vô hiệu hóa, và (3) chặn lưu lượng LAN. Chúng tôi không xác định được sự khác biệt có ý nghĩa thống kê nào đối với lưu lượng toàn cục về tốc độ truyền hoặc bitrate trong (1) so với (2), nhưng xác định được sự khác biệt có ý nghĩa thống kê giữa (3) so với (1) và (2) (p $\leq$ 0.0001 đối với cả tốc độ truyền và bitrate trong mọi trường hợp). Sự khác biệt có ý nghĩa thống kê này có thể cho thấy rằng việc LANShield chặn lưu lượng LAN cải thiện tốc độ truyền và bitrate Internet khi gửi đồng thời lưu lượng LAN và lưu lượng toàn cục, do việc chặn lưu lượng LAN giải phóng băng thông Wi-Fi.
+\section{Kiểm tra hoạt động mạng LAN của ứng dụng Android}
+Trong phần này, chúng tôi nghiên cứu hành vi LAN của các ứng dụng bằng cách tương tác thủ công với chúng và so sánh kết quả của chúng tôi với một phương pháp tự động. Chúng tôi làm nổi bật tác động của việc cấp quyền, việc (không) đồng ý với các chính sách quyền riêng tư, và thảo luận về hành vi quét đáng ngờ của các SDK quảng cáo.
+\subsection{Phương thức kiểm thử}
+Chúng tôi tương tác thủ công với các ứng dụng trong khi LANShield được bật và được cấu hình để phát hiện các truy cập LAN. Để đảm bảo một tập thử nghiệm đa dạng, chúng tôi chọn tối đa 100 ứng dụng từ mỗi trong năm danh mục sau, tổng cộng thu được 399 ứng dụng có thể sử dụng:\\ \\
+\textbf{Random.} Để có một đường cơ sở đại diện cho các ứng dụng được kiểm thử, chúng tôi chọn ngẫu nhiên 100 ứng dụng từ Androzoo [63]. Các ứng dụng được chọn phải có quyền INTERNET trong manifest, có sẵn trên Play Store, có tối thiểu một nghìn lượt tải xuống, và được cập nhật lần cuối vào năm 2024 (tức là phiên bản mới nhất của ứng dụng có tuổi đời chưa đến một năm).\\ \\
+\textbf{Most Downloaded.} Để nghiên cứu liệu các ứng dụng được sử dụng rộng rãi có quyền truy cập thông tin trạng thái mạng có truy cập mạng cục bộ hay không, chúng tôi chọn 100 ứng dụng được tải xuống nhiều nhất có một hoặc nhiều quyền sau trong manifest: \texttt{ACCESS\_NETWORK\_STATE}, \texttt{READ\_PHONE\_STATE} hoặc các quyền vị trí BACKGROUND, COARSE hoặc FINE. Chúng tôi chọn các ứng dụng có các quyền này để nghiên cứu tác động của việc cấp các quyền liên quan đến quyền riêng tư có thể dẫn đến fingerprinting. Cụ thể hơn, các quyền này có thể cho phép một ứng dụng thu thập thông tin mạng. Ví dụ, phương thức getScanResults(), phương thức trả về danh sách tất cả các Điểm Truy Cập (AP) từ lần quét gần nhất, yêu cầu cả quyền \texttt{ACCESS\_NETWORK\_STATE} và quyền vị trí FINE [51].\\ \\
+\textbf{Multicast.}  Để nghiên cứu các ứng dụng có khả năng cao truy cập các thiết bị trong LAN, chúng tôi chọn các ứng dụng chứa các chuỗi liên quan đến các giao thức khám phá multicast. Cụ thể, chúng tôi chọn các ứng dụng chứa các chuỗi \texttt{\_tcp.local} hoặc \texttt{\_udp.local} liên quan đến mDNS, hoặc các chuỗi 239.255.255.250 hoặc M-SEARCH * HTTP/1.1 được sử dụng bởi SSDP/UPnP (nhắc lại Mục 2.4). Chúng tôi hợp tác với Google để quét tất cả các APK được Play Protect kiểm thử trong một ngày duy nhất nhằm tìm các chuỗi này. Với mỗi trong bốn chuỗi, chúng tôi chọn ngẫu nhiên 25 ứng dụng có chứa chuỗi đó, tổng cộng thu được 100 ứng dụng. \\ \\
+\textbf{IPv6.} Để tăng xác suất phát hiện lưu lượng IPv6 cục bộ, chúng tôi hợp tác với Google để quét các ứng dụng chứa các chuỗi ff02::1, ff02::2 và ff02::fb, tương ứng với các địa chỉ multicast IPv6 để tiếp cận tất cả các node, tất cả các router, và mDNS. Kết quả chỉ thu được 12 ứng dụng. Trong quá trình tạo LANShield, chúng tôi phát hiện ứng dụng “Kuaishou” sử dụng IPv6 và thêm nó làm ứng dụng thứ 13 trong danh mục IPv6.\\ \\
+\textbf{Umlaut SDK.} Trong quá trình tạo LANShield, chúng tôi nhận thấy rằng một số ứng dụng quét toàn bộ mạng. Bằng cách reverse-engineering các ứng dụng này, chúng tôi phát hiện rằng SDK com.umlaut.crowd chịu trách nhiệm cho hành vi này trong các trường hợp quan sát được. Để nghiên cứu hành vi của SDK này chi tiết hơn, chúng tôi hợp tác với Google để truy vấn tất cả các ứng dụng trên Play Store sử dụng SDK này. Chúng tôi chọn 100 ứng dụng được tải xuống nhiều nhất có chứa SDK này, vì chúng có khả năng hoạt động cao hơn.
+
+Hai người kiểm thử mỗi ứng dụng bằng cách điều hướng thủ công qua Giao Diện Người Dùng (UI) của ứng dụng. Nhiều khía cạnh đã được đánh giá, chẳng hạn như liệu: (1) ứng dụng có truy cập mạng cục bộ hay không; (2) việc truy cập đó có thiết yếu cho chức năng của ứng dụng hay không; (3) truy cập LAN xảy ra ngay sau khi cấp quyền hay bị trì hoãn cho đến khi người dùng đồng ý với chính sách quyền riêng tư; và (5) việc truy cập có bị coi là độc hại hay không (ví dụ: quét mạng). Việc cài đặt, kiểm thử và ghi lại kết quả cho một ứng dụng mất khoảng 10 phút, tương đương khoảng 18 ngày công làm việc cho toàn bộ các thí nghiệm.
+
+Đối với các trường hợp đặc biệt, chẳng hạn như các ứng dụng bị hạn chế ở một số quốc gia cụ thể, một người thứ ba đã thực hiện kiểm thử bổ sung. Cuối cùng, metadata của tất cả các luồng mạng cục bộ (nhắc lại Mục 4.3) được xuất ra một tệp JSON bằng LANShield, điều này cho phép đối chiếu chéo thông tin do các kiểm thử viên cung cấp và cho phép phân tích sâu hơn ở giai đoạn sau.
+\subsection{Kết quả}
+Tổng cộng 854 phép thử đã được thực hiện bằng LANShield trên 413 ứng dụng duy nhất (xem Bảng 5 trong Phụ lục để biết kết quả thô). Trong số 413 ứng dụng này, 14 ứng dụng (3,39\%) không thể kiểm thử vì chúng tôi không có sẵn trên Play Store, không thể truy cập thông qua các trang web bên thứ ba, chỉ tương thích với các thiết bị Android cũ, hoặc bị crash khi khởi động. Điều này dẫn đến tổng cộng 399 ứng dụng khả dụng để kiểm thử.
+\subsubsection{Hành vi LAN chung}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img3.png}
+\caption{Các loại ứng dụng và hành vi của chúng trên mạng LAN. Kết quả chi tiết hơn được cung cấp trong Bảng 5.}
+\label{fig:example}
+\end{figure}
+Khi xét một tập ứng dụng được chọn ngẫu nhiên hoặc các ứng dụng được tải xuống nhiều nhất, lần lượt 5\% và 4\% trong số chúng truy cập mạng cục bộ (xem Hình 3). Trong danh mục Multicast, 43\% ứng dụng truy cập LAN, điều này xác nhận rằng phương pháp tìm kiếm dựa trên chuỗi của chúng tôi hiệu quả hơn trong việc trả về các ứng dụng gửi lưu lượng mạng cục bộ so với việc chọn ngẫu nhiên ứng dụng. Đáng chú ý, điều này cũng có nghĩa là 57\% ứng dụng Multicast còn lại chứa các chuỗi liên quan đến multicast nhưng không phát hiện được truy cập LAN. Điều này có thể do các ứng dụng chỉ truy cập LAN trong những điều kiện cụ thể mà chúng tôi không khảo sát, hoặc trong một số trường hợp, mã có thể không thể đạt tới.
+
+Trong danh mục Umlaut, 67\% ứng dụng truy cập LAN, cho thấy rõ rằng SDK com.umlaut.crowd được tích hợp trong các ứng dụng này có truy cập LAN. Trong danh mục IPv6, mặc dù chỉ có 13 ứng dụng được kiểm thử, 5 ứng dụng (38\%) thể hiện hành vi truy cập LAN. Tuy nhiên, chỉ có ứng dụng “Kuaishou” sử dụng IPv6 để truy cập LAN: nó liên lạc với một địa chỉ bắt đầu bằng fd00:6868:6868:0. Mục đích của việc này không rõ ràng, mặc dù nó dường như là một địa chỉ được hardcode.\\
+\textit{Quét mạng Broadcast/Multicast.} Chúng tôi phát hiện 93 ứng dụng sử dụng SSDP, 3 ứng dụng sử dụng NetBIOS, và 2 ứng dụng sử dụng mDNS để khám phá các thiết bị cục bộ. Ngoài ra, 6 ứng dụng broadcast các gói tin đến 255.255.255.255 và 12 ứng dụng chỉ truy cập các IP unicast trong LAN.\\
+\textit{Truy cập nền.} Trong số 124 ứng dụng truy cập LAN, có 18 ứng dụng cũng thực hiện việc này khi chạy nền, trong đó chỉ có 2 ứng dụng được kỳ vọng là sẽ truy cập LAN. Điều này cho thấy việc có một quyền chỉ cho phép truy cập LAN khi ứng dụng đang được sử dụng sẽ mang lại lợi ích, tương tự như các quyền vị trí hoặc microphone của Android.
+\subsubsection{Phân loại truy cập LAN (không) mong đợi}
+Các truy cập LAN được phát hiện trong 399 ứng dụng đã kiểm thử được phân loại thành mong đợi và không mong đợi. Truy cập không mong đợi có nghĩa là việc truy cập LAN dường như không cần thiết cho chức năng của ứng dụng, tức là người kiểm thử sẽ chặn ứng dụng truy cập LAN mà chức năng của nó không bị ảnh hưởng. Truy cập mong đợi có nghĩa là việc truy cập LAN là cần thiết để ứng dụng hoạt động bình thường.
+
+Trong các danh mục Random và Most Downloaded, lần lượt 80\% (4 trên 5) và 50\% (2 trên 4) các truy cập LAN được coi là không mong đợi. Trong danh mục IPv6, 40\% (2 trên 5) các truy cập LAN là không mong đợi. Nhìn chung, điều này cho thấy bất kỳ người dùng Android nào cũng có khả năng hợp lý là đang cài đặt ít nhất một ứng dụng truy cập mạng cục bộ mà họ không hề hay biết.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img4.png}
+\caption{Chính sách quyền riêng tư (ngầm định và công khai) của hai ứng dụng thực hiện quét mạng cục bộ để phát hiện tất cả các thiết bị (host) trong subnet hiện tại.}
+\label{fig:example}
+\end{figure}
+
+Trong danh mục Multicast, 55,8\% (24 trên 43) các truy cập LAN được coi là không mong đợi. Điều này cho thấy rằng, trong số các ứng dụng chứa chuỗi hoặc mã để truy cập mạng cục bộ, phần lớn nhẹ sẽ truy cập mạng cục bộ mà không có sự nhận thức của người dùng, nhấn mạnh nhu cầu để nhà phát triển và nền tảng cung cấp tính minh bạch cao hơn về các hoạt động mạng cục bộ của ứng dụng.
+
+Đối với danh mục Umlaut, 85\% (57 trên 67) các truy cập LAN là không mong đợi. Tỷ lệ này cao hơn đáng kể so với các danh mục khác, nhiều khả năng là do SDK Umlaut được sử dụng trong các ứng dụng này.
+
+\subsubsection{Hành vi có khả năng gây hại}
+Phần lớn các ứng dụng không được kỳ vọng sẽ thực hiện quét mạng trên toàn bộ mạng cục bộ, tức là truy cập mọi địa chỉ IP trong LAN. Tuy nhiên, chúng tôi phát hiện 33 ứng dụng thực hiện quét mạng trên LAN, và 73\% (24 trên 33) trong số các ứng dụng đó thậm chí không được kỳ vọng là sẽ truy cập LAN. Do các hoạt động quét mạng có thể được sử dụng để fingerprint LAN và trích xuất dữ liệu [41], chúng tôi coi hành vi này là có khả năng độc hại. Chúng tôi xem một ứng dụng là đang quét mạng khi nó truy cập hơn 50 địa chỉ IP cục bộ khác nhau.
+\subsubsection{Tác động của chính sách quyền riêng tư đối với hành vi LAN}
+Chúng tôi định nghĩa chính sách quyền riêng tư trong bối cảnh của một ứng dụng là một thành phần giao diện người dùng (UI) tiết lộ thông tin liên quan đến việc thu thập, chia sẻ, lưu trữ dữ liệu, v.v. của ứng dụng. Một ví dụ về chính sách quyền riêng tư ban đầu không được cả hai người thử nghiệm phát hiện. Ví dụ đó được minh họa trong Hình 4a: nhấn “Let’s Start!” đồng nghĩa với việc bạn ngầm đồng ý với chính sách quyền riêng tư. Điều này cho thấy ứng dụng không thể sử dụng được nếu không đồng ý với chính sách quyền riêng tư, trái ngược với các ứng dụng khác như trong Hình 4b. Trong quá trình kiểm thử ứng dụng, chúng tôi quan sát thấy rằng một số ứng dụng truy cập mạng cục bộ ngay sau khi người dùng đồng ý với chính sách quyền riêng tư. Điều này dễ nhận thấy vì LANShield hiển thị thông báo cho mỗi lần truy cập LAN mới. Để điều tra sâu hơn, chúng tôi đo lường số lượng ứng dụng truy cập LAN trước khi hiển thị chính sách quyền riêng tư: trong số 124 ứng dụng truy cập LAN, 80,6\% (100 trên 124) khởi tạo truy cập mạng mà không có sự đồng ý của người dùng đối với bất kỳ chính sách quyền riêng tư nào. Đáng chú ý, hành vi LAN này phổ biến nhất trong các nhóm Multicast và Umlaut, lần lượt là 32\% (32 trên 100) và 61\% (61 trên 100). Ngược lại, các nhóm khác có tỷ lệ thấp hơn đáng kể, tất cả đều dưới 4\%. Điều này cho thấy các ứng dụng trong nhóm Multicast và Umlaut thường xuyên truy cập mạng mà không có sự đồng ý của người dùng, từ đó có khả năng gây rủi ro cho quyền riêng tư của người dùng.
+
+Trong số 54 ứng dụng truy cập LAN và có chính sách quyền riêng tư, 22,2\% (12 trên 54) đã thay đổi hành vi LAN của mình khi chính sách quyền riêng tư bị từ chối, bằng cách ngừng hoặc giảm truy cập LAN. Điều này cho thấy một số ứng dụng điều chỉnh hoạt động mạng khi người dùng từ chối chính sách quyền riêng tư nhằm tránh các hành vi không được ủy quyền, ít nhất là trong trường hợp ứng dụng vẫn có thể sử dụng được mà không cần đồng ý với chính sách quyền riêng tư.
+\subsubsection{Tác động của quyền runtime đối với hành vi LAN}
+Trong số 79 ứng dụng yêu cầu quyền runtime, 8,9\% (7 ứng dụng) chỉ truy cập LAN sau khi nhận được các quyền này. Chúng tôi thấy điều này là đáng ngạc nhiên vì việc truy cập LAN không yêu cầu bất kỳ quyền runtime nào. Ngoài ra, 79,0\% (98 trên 124) các ứng dụng truy cập LAN đã làm điều đó mà không yêu cầu hoặc được cấp quyền runtime. Khi từ chối các quyền runtime, 45,6\% (36 trên 79) ứng dụng đã thay đổi hành vi truy cập LAN của mình, bằng cách ngừng hoặc giảm truy cập. Chúng tôi suy đoán rằng các ứng dụng này chỉ thực thi một số đoạn mã nhất định sau khi nhận được một tập quyền cụ thể, cho thấy rằng việc cấp quyền runtime là cần thiết để khám phá đầy đủ hành vi truy cập LAN của một ứng dụng.
+
+Các hoạt động quét mạng không mong đợi chủ yếu được thực hiện bởi các ứng dụng Umlaut: 38\% (22 trên 57) các ứng dụng Umlaut không được kỳ vọng truy cập LAN đã thực hiện quét mạng. Việc phân tích ngược các ứng dụng này cho thấy chúng sử dụng API isReachable trên mọi địa chỉ IP trong subnet hiện tại.
+
+\subsubsection{SDK Monedata/Umlaut}
+Như đã đề cập trước đó, nhiều hoạt động quét mạng, vốn cho thấy hành vi có khả năng độc hại, là do SDK com.umlaut.crowd gây ra. Dựa trên thông tin trực tuyến, công ty này thu thập dữ liệu đám đông bằng cách tích hợp SDK của họ vào hàng nghìn ứng dụng Android và iOS để thu thập dữ liệu về hiệu năng và mức sử dụng mạng di động [88]. SDK Umlaut, đến lượt nó, là một phần của SDK Monedata, vốn kết hợp nhiều SDK theo dõi vào một giải pháp duy nhất [83]. Đáng chú ý là tài liệu của Monedata đề cập rằng “Collecting the user consent is MUST to be able to monetise your app” [68]. Tuy nhiên, 71,87\% (69 trên 96) các ứng dụng, chẳng hạn như smsr.com.cw, đã thực hiện quét mạng hoặc chạy một trình khám phá SSDP trước khi đồng ý một chính sách riêng tư.
+\subsection{Các trường hợp nghiên cứu}
+\textit{Simple Weather App.} Một trường hợp đáng chú ý của một ứng dụng có truy cập LAN không mong đợi và có khả năng mang tính độc hại là ứng dụng thời tiết net.difer.weather. Sau khi cài đặt, ứng dụng này truy cập LAN mà không cần mở ứng dụng. Ứng dụng này sử dụng SDK Monedata; tuy nhiên, khi được khởi tạo lần đầu, nó chỉ yêu cầu quyền vị trí và thông báo. Sau khi sử dụng ứng dụng trong thời gian ngắn hoặc mở lại, nó tiếp tục yêu cầu quyền vị trí nền. Khi quyền truy cập vị trí đầy đủ được cấp, người dùng được yêu cầu đồng ý với yêu cầu hỗ trợ và chính sách quyền riêng tư. Nếu người dùng đồng ý, ứng dụng sẽ bắt đầu quét toàn bộ mạng cục bộ. Việc quét LAN này cũng được thực hiện ngay cả khi các quyền runtime khác không được cấp, cho thấy sự cần thiết của một quyền runtime riêng cho LAN mới.\\
+\textit{CallSafe: Caller ID \& Contacts.} Ứng dụng này phát hiện xem VPN có được bật hay không và, nếu có, sẽ không cho phép người dùng sử dụng ứng dụng. Chúng tôi đã kiểm thử ứng dụng này bằng cách kết nối với một điểm phát Wi-Fi và sử dụng Wireshark để giám sát lưu lượng mạng. Ứng dụng sử dụng SSDP/UPnP để khám phá các thiết bị và quét tất cả các host trong subnet hiện tại. Đây là hành vi đáng ngờ: ứng dụng đề cập đến rủi ro VPN đánh cắp dữ liệu của bạn trong khi lại bất ngờ quét mạng cục bộ.
+\subsection{So sánh với kiểm thử tự động}
+Để so sánh hiệu quả của việc kích hoạt truy cập LAN một cách tự động so với thông qua sự tương tác của con người với ứng dụng, chúng tôi tiến hành các thử nghiệm tự động bằng Android Exerciser Monkey [42]. Các thử nghiệm này được thực hiện trên cùng một tập ứng dụng, sử dụng cùng thiết lập với LANShield để giám sát lưu lượng LAN như trong các thử nghiệm thủ công.\\ \\
+\textit{Test setup.} Đối với các thử nghiệm tự động, chúng tôi sử dụng một thiết bị Android 15 vật lý. Trước khi thử nghiệm, thiết bị được khôi phục cài đặt gốc và tất cả các ứng dụng không phải hệ thống đều bị gỡ bỏ. Đối với mỗi ứng dụng, quy trình thử nghiệm bao gồm: (1) khởi động LANShield, được cấu hình để chỉ thu thập lưu lượng từ ứng dụng đang được thử nghiệm, (2) cài đặt APK mục tiêu, (3) cấp tất cả các quyền runtime được liệt kê trong manifest của ứng dụng, (4) mô phỏng tương tác người dùng bằng Exerciser Monkey trong năm phút, (5) dừng và gỡ cài đặt ứng dụng, và (6) dừng LANShield và thu thập lưu lượng đã được ghi lại. \\ \\
+\textit{Results.} Bảng 6 trong Phụ lục chứa các kết quả. Thử nghiệm tự động kích hoạt truy cập LAN ở 114 ứng dụng, ít hơn một chút so với 124 ứng dụng được phát hiện bằng phương pháp thủ công. Thử nghiệm tự động bỏ sót truy cập LAN trong 31 trường hợp được xác định thủ công (Only H), nhưng lại phát hiện truy cập LAN trong 21 ứng dụng không được phát hiện thủ công (Only A). Tương tự, thử nghiệm tự động kích hoạt quét mạng ở 37 ứng dụng, trong đó 23 ứng dụng không được phát hiện thủ công, nhưng lại bỏ sót quét mạng ở 19 ứng dụng đã được phát hiện thủ công. \\ \\
+\textit{Discussion.} Cả thử nghiệm có sự hướng dẫn của con người và thử nghiệm tự động đều hiệu quả trong việc kích hoạt truy cập LAN, trong đó mỗi phương pháp phát hiện được một số ứng dụng truy cập LAN mà phương pháp kia bỏ sót. Chúng tôi suy đoán rằng các thử nghiệm thủ công đã bỏ lỡ một số truy cập LAN do sự khác biệt trong quy trình thử nghiệm, lỗi của con người, và các hạn chế về thời gian mà người kiểm thử thủ công phải đối mặt. Ví dụ, thử nghiệm tự động đã cấp tất cả các quyền runtime ngay từ đầu mỗi thử nghiệm, điều này có thể đã ảnh hưởng đến hành vi của ứng dụng hoặc SDK. Cụ thể, SDK Umlaut thường chỉ bắt đầu quét LAN khi quyền truy cập vị trí được cấp (xem 5.2.6), điều này có thể giải thích tỷ lệ phát hiện quét LAN cao hơn trong danh mục Umlaut đối với thử nghiệm tự động. Ngược lại, người kiểm thử thủ công có thể vô tình từ chối các yêu cầu cấp quyền hoặc không kích hoạt chúng, dẫn đến việc bỏ sót các hành vi. Mặc dù tồn tại một số hạn chế, ưu điểm của thử nghiệm thủ công vẫn là cho phép xác định tác động của việc cấp quyền, tác động của việc đồng ý với các chính sách quyền riêng tư, và xác định liệu truy cập LAN có được mong đợi hay không. Chúng tôi khuyến nghị kết hợp cả hai phương pháp trong các quy trình thử nghiệm trong tương lai để tối đa hóa phạm vi bao phủ và khả năng phát hiện tương tác LAN hoặc các hành vi khác của ứng dụng.
+\subsection{Ý nghĩa}
+Các thử nghiệm thủ công của chúng tôi cho thấy nhiều ứng dụng Android truy cập mạng cục bộ mà không có sự nhận biết hoặc đồng ý của người dùng. Mặc dù nhiều ứng dụng được thử nghiệm có các trường hợp sử dụng hợp pháp, ví dụ như tương tác với thiết bị IoT, chúng tôi cũng xác định rằng một SDK phục vụ mục đích kiếm tiền tự động thực hiện quét mạng mà không có sự đồng ý trước. Chỉ một số ít ứng dụng yêu cầu sự đồng ý của người dùng cho việc truy cập LAN; nhiều ứng dụng truy cập LAN trước khi có được sự đồng ý của người dùng. Xét đến các cuộc tấn công tiềm ẩn đối với các thiết bị trong LAN, những vấn đề này làm nổi bật nhu cầu về một quyền Android mới để người dùng có thể kiểm soát việc một ứng dụng có được phép truy cập LAN hay không.
+
+Chúng tôi lập luận rằng cần triển khai một quyền runtime trên Android cho phép người dùng kiểm soát liệu và khi nào một ứng dụng có thể truy cập mạng cục bộ. Ví dụ, người dùng nên có khả năng hạn chế một ứng dụng không được truy cập LAN khi ứng dụng đang chạy ở chế độ nền. Ứng dụng LANShield của chúng tôi là một bước đầu theo hướng này, cho thấy cách các quyền truy cập LAN chi tiết có thể được triển khai.
+
+\section{Phân tích quyền truy cập mạng cục bộ của iOS}
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\caption{\textbf{Tóm tắt các cách thức cho phép ứng dụng độc hại vượt qua quyền truy cập mạng cục bộ trên iOS, các mối đe dọa (cột thứ 2) và liệu có cần sự tương tác của người dùng hay không (cột thứ 3).}}
+\small
+\label{tab:result}
+
+\begin{tabularx}{\columnwidth}{X c c}
+\hline
+Issue & Threats & Inter. \\
+\hline
+WKWebView (Mục 6.2.1) & T.1 & \ding{55} \\
+watchOS Relay (Mục 6.2.4) & T.1, T.2 & \ding{55} \\
+Device Discovery Extension (Mục 6.2.3) & T.1, T.2 & \ding{51} \\
+Safari Extension (Mục 6.2.2) & T.1 & \ding{51} \\
+Mis-definition of LAN (Mục 6.2.5) & T.1 & \ding{55} \\
+\hline
+\end{tabularx}
+\end{table}
+
+Các phần trước đã chứng minh sự cần thiết của một quyền LAN riêng biệt, khác với quyền Internet chung. Apple đã nhận thức được các mối đe dọa này và triển khai quyền truy cập mạng cục bộ trong iOS 14, được phát hành vào tháng 9 năm 2020. Cũng như tất cả các quyền trên iOS, người dùng phải cấp quyền này một cách rõ ràng bằng cách xác nhận một hộp thoại hệ thống. Một ứng dụng độc hại có thể vượt qua quyền này và có khả năng giành được quyền truy cập không bị hạn chế vào mạng cục bộ có thể tấn công các thiết bị trong mạng, lập hồ sơ và định vị người dùng, hoặc chiếm vị trí Máy-ở-giữa (MitM) giữa các thiết bị cục bộ. Đáng tiếc là việc vượt qua hệ thống quyền của Apple không phải là hiếm. Ví dụ, hơn 100 cách vượt qua hệ thống quyền của macOS đã được hai nhà nghiên cứu phát hiện trong bốn năm gần đây [39]. Trong phần này, chúng tôi phân tích cách triển khai quyền truy cập mạng cục bộ trên iOS và xác định năm cách vượt qua có thể xảy ra.
+
+Schmidt và cộng sự [79] đã phân tích quyền truy cập mạng cục bộ trên iOS trong cùng khoảng thời gian với chúng tôi. Bài báo của họ [79], sẽ được công bố tại IEEE S\&P 2025, liệt kê hai vấn đề mà chúng tôi cũng đã độc lập phát hiện và mở rộng bằng các ví dụ tấn công (Mục 6.2.5 \& Mục 6.2.1). Mặc dù họ đã báo cáo các vấn đề này vào tháng 6 năm 2022, Apple vẫn chưa khắc phục chúng tại thời điểm viết bài. Hơn nữa, chúng tôi đã báo cáo các vấn đề tương tự cho Apple vào tháng 6 năm 2024, và Apple không đánh dấu các vấn đề này là trùng lặp, điều này có thể cho thấy sự thiếu thông tin liên lạc trong nhóm bảo mật sản phẩm của Apple.
+
+Ngoài các cách vượt qua được mô tả trong [79], chúng tôi đã phát hiện thêm ba cách khác để vượt qua quyền truy cập mạng cục bộ. Mỗi cách vượt qua đều được triển khai như một phần của một PoC trong một ứng dụng độc hại; các cách vượt qua này chỉ sử dụng các API iOS công khai, và chúng tôi trình bày cách mỗi cách có thể khai thác LAN. Chúng tôi đã báo cáo các vấn đề bảo mật này cho Apple; Apple đã tái hiện từng báo cáo và xác nhận các vấn đề. Apple đã khắc phục vấn đề được mô tả trong Mục 6.2.3 với bản cập nhật iOS 18, và họ đã gán CVE-2024-44147.
+
+\subsection{Phương pháp luận}
+Chúng tôi mô tả phương pháp luận của mình để phân tích quyền truy cập mạng cục bộ trên iOS. Chúng tôi sử dụng kết hợp giữa kiểm thử dựa trên tài liệu dành cho nhà phát triển của Apple và kỹ thuật reverse engineering việc triển khai để tìm các vấn đề tiềm ẩn. Trước hết, chúng tôi định nghĩa một tập các test case được xác định trong quá trình đọc tài liệu của Apple. Chúng tôi xem xét các API chính thức cho truy cập mạng và các app extension, vốn chạy như các tiến trình riêng biệt và do đó có thể có các quyền khác với ứng dụng chủ. Chúng tôi đã đưa danh sách đầy đủ các test case vào Phụ lục (Bảng 3). Chúng tôi phát triển một ứng dụng độc hại bao gồm tất cả các test case này. Một test case được coi là thành công nếu ứng dụng có thể truy cập một host trong mạng cục bộ hoặc tìm các host thông qua service discovery mà không hiển thị hộp thoại cấp quyền cho người dùng. Tất cả các thử nghiệm được thực hiện trên iOS 17.5 và được xác nhận lại trên iOS 18 bằng các iPhone không root.\\ \\
+Thứ hai, chúng tôi reverse-engineer quyền truy cập mạng cục bộ của Apple bằng cách kết hợp reverse engineering tĩnh và động. Chúng tôi tuân theo các chiến lược reverse engineering đã được chứng minh trong [27, 54, 84]. Chúng tôi xác định các binary và framework hệ thống iOS xử lý quyền truy cập thông qua system log. Sau đó, chúng tôi sử dụng Ghidra để phân tích tĩnh các binary này và Frida để hook động vào các hàm nhằm in ra các tham số hoặc thay đổi hành vi. Chúng tôi sử dụng một thiết bị nghiên cứu bảo mật của Apple, tức là một iPhone có quyền truy cập mức root do Apple cung cấp cho các nhà nghiên cứu bảo mật. Chúng tôi chủ yếu sử dụng reverse engineering để hiểu cách quyền truy cập mạng cục bộ được triển khai và để xác định nguyên nhân gốc rễ của các cơ chế vượt qua quyền mà chúng tôi tìm thấy. Chúng tôi trình bày kết quả của quá trình reverse engineering trong Mục 6.3. \\ \\
+Ví dụ tấn công. Để xác minh các cách vượt qua quyền, chúng tôi triển khai các cuộc tấn công cho hai mối đe dọa được mô tả trong Mục 2.1 (T.1, T.2). T.1 được triển khai như một cuộc tấn công vào bộ định tuyến Wi-Fi nhằm thay đổi cài đặt DNS của bộ định tuyến. Chúng tôi tập trung vào các bộ định tuyến có mật khẩu mặc định và đã triển khai hai biến thể của cuộc tấn công: OpenWRT và một bộ định tuyến TP-Link. T.2 được triển khai dưới dạng khám phá dịch vụ mDNS bằng API NWBrowser của Apple. Cuộc tấn công trả về tên dịch vụ và hostname trong mạng cục bộ.  \href{https://www.youtube.com/playlist?list=PL-ZNXyVkj5mKnDwYrSagzy6_HLlbKRpbF}{YouTube Playlist} của chúng tôi trình diễn các cách vượt qua quyền trong Mục 6.2.1 đến Mục 6.2.5 bằng ứng dụng PoC của chúng tôi.
+\subsection{Các Bypass cho quyền truy cập mạng cục bộ}
+Chúng tôi đã phát hiện một số lỗ hổng cho phép ứng dụng độc hại truy cập vào mạng cục bộ. Trong phần này, chúng tôi mô tả các lỗ hổng, ví dụ về cách khai thác, những hạn chế và biện pháp khắc phục.
+\subsubsection{WebView Bypass}
+WKWebView cho phép một ứng dụng duyệt và tương tác với nội dung web mà không cần người dùng rời khỏi ứng dụng. Hầu hết các trình duyệt bên thứ ba trên iOS cũng buộc phải sử dụng WKWebView vì Apple không cho phép các công cụ kết xuất web khác ngoài Liên minh Châu Âu [85]. Mặc dù WKWebView được lưu trữ trong một ứng dụng bên thứ ba, các yêu cầu web trong WKWebView không bị ràng buộc bởi quyền truy cập mạng cục bộ. Nguyên nhân gốc rễ của vấn đề này nằm ở chi tiết triển khai của WKWebView. Các yêu cầu được thực hiện thông qua WKWebView không do ứng dụng thực hiện mà do WebPageProxy thực hiện. Proxy này tạo ra một tiến trình WebContent riêng cho mỗi website được truy cập. Vì các tiến trình này là tiến trình hệ thống, các website trên Safari cũng được xử lý theo cùng một cách; không có hạn chế nào được áp dụng. WebKit là mã nguồn mở, cho phép xác minh lỗi triển khai này bằng cách đọc mã nguồn [86].\\
+\textit{Khai thác hành vi này.} Ứng dụng chủ có thể đặt độ trong suốt của WKWebView về 0.0, qua đó che giấu hoàn toàn cuộc tấn công khỏi nạn nhân. Vì ứng dụng chủ quản lý web view, nó hoàn toàn nằm dưới sự kiểm soát của ứng dụng. WKWebView cho phép chèn mã JavaScript tùy chỉnh, mã này chạy trong ngữ cảnh của website được truy cập [14]. Chúng tôi khai thác điều này bằng một cuộc tấn công đối với mối đe dọa T.1. Ứng dụng mở trang quản trị của bộ định tuyến trong web view và thực thi mã JavaScript, mã này đăng nhập bằng mật khẩu mặc định và thao túng các thiết lập. Cuối cùng, ứng dụng khởi động lại bộ định tuyến. Mã JavaScript không bị cản trở bởi Chính sách Cùng Nguồn (Same-Origin Policy – SOP) vì web view đã trỏ sẵn tới website của bộ định tuyến.\\
+\textit{Hạn chế.} Vì kẻ tấn công chỉ có thể truy cập mạng cục bộ thông qua một web view dạng trình duyệt, nó bị giới hạn bởi khả năng của trình duyệt và mã JavaScript tùy chỉnh. Do đó, kẻ tấn công không thể tạo các kết nối socket mức thấp hoặc gửi các yêu cầu khám phá dịch vụ mDNS [70].\\
+\textit{Giảm thiểu.} WKWebView phải có cùng các quyền như các đoạn mã liên quan đến mạng khác trong ứng dụng. Cách vượt qua hiện tại rõ ràng là không được Apple dự định, vì họ đã nêu rõ WKWebView là một phần của mô hình quyền truy cập mạng cục bộ trong phần Câu hỏi thường gặp của họ [73].
+\subsubsection{Safari Web Extension Bypass}
+Apple giới thiệu app extension trong iOS 8, cho phép các ứng dụng chạy mã bên ngoài tiến trình của ứng dụng chủ. Tại thời điểm viết bài, iOS hỗ trợ 37 loại app extension [9]. Theo định nghĩa, các extension phải chia sẻ quyền với ứng dụng chủ và cũng không được phép truy cập LAN nếu người dùng chưa cấp quyền trong ứng dụng chủ [74].\\
+Tuy nhiên, chúng tôi phát hiện rằng các extension trình duyệt, tức Safari web extension, không tuân theo cách tiếp cận này. Safari web extension có thể mở rộng và cá nhân hóa chức năng duyệt web bằng cách sửa đổi nội dung web hoặc chặn quảng cáo. Chúng được lập trình bằng cùng API với các extension của Firefox, Chrome và Edge. Nhà phát triển phải lập trình extension bằng JavaScript và có thể xác định thời điểm nó được thực thi, ví dụ khi tải một website. Trên iOS, các extension trình duyệt cần được đóng gói kèm với một ứng dụng chủ. Ngoài mã JavaScript, Safari extension còn chứa một phần native có thể giao tiếp với ứng dụng chủ và extension. Chúng tôi phát hiện rằng mã JavaScript của extension được thực thi trong ngữ cảnh của trình duyệt và do đó không bị ràng buộc bởi các quyền của ứng dụng chủ.\\
+\textit{Khai thác hành vi này.} Một ứng dụng độc hại có thể đóng gói một Safari browser extension trông có vẻ hợp pháp, ví dụ như một trình chặn quảng cáo, cùng với ứng dụng. Các app extension, giống như web view, cũng mặc định bị ràng buộc bởi SOP. Tuy nhiên, bằng cách sử dụng tệp cấu hình của extension (manifest.json), kẻ tấn công có thể định nghĩa các ngoại lệ, cho phép extension truy cập bất kỳ máy chủ nào (xem [43]). Người dùng phải đồng ý với cấu hình này, nhưng sự đồng ý này không liệt kê các đặc quyền bổ sung, chẳng hạn như truy cập LAN. Trong ứng dụng PoC của chúng tôi, chúng tôi trình diễn việc khai thác đối với mối đe dọa T.1 và sửa đổi DNS của một bộ định tuyến dựa trên OpenWRT sử dụng thông tin đăng nhập mặc định.\\
+\textit{Hạn chế.} Tương tự như cách vượt qua bằng web view, extension bị giới hạn trong các API JavaScript của trình duyệt. Hơn nữa, web extension có các hạn chế chặt chẽ hơn và có thể không truy cập được cookie được trả về trong header Set-Cookie hoặc không thể đặt tất cả các header trong một yêu cầu web, ví dụ header Referrer bị lược bỏ. Do đó, web extension có thể không khai thác được các thiết bị IoT trong mạng, cũng như không thể sử dụng socket để thực hiện khám phá dịch vụ bằng mDNS và SSDP. Tuy nhiên, PoC của chúng tôi cho thấy rằng ngay cả các bộ định tuyến OpenWRT được sử dụng rộng rãi cũng có thể dễ bị tổn thương trước các cuộc tấn công như vậy.
+\subsubsection{Device Discovery Extension Bypass}
+Một extension khác không cần yêu cầu quyền để truy cập LAN là DeviceDiscoveryExtension (DDE). Extension này cho phép các nhà phát triển tìm các thiết bị thu media của bên thứ ba, ví dụ như Google Chromecast, mà ứng dụng sau đó có thể truyền nội dung đến. Các nhà phát triển có thể thực thi mã tùy chỉnh trong extension để quét các thiết bị thu media bằng mDNS, SSDP hoặc Bluetooth. Theo thiết kế, extension này không bị ảnh hưởng bởi mô hình quyền của iOS và có thể truy cập mạng cục bộ cũng như thực hiện quét Bluetooth mà không bị hạn chế. Hành vi này là dự kiến và đã được tài liệu hóa: “Vì DDE chạy trong một system sandbox, extension không cần yêu cầu người dùng cấp quyền mạng cục bộ hoặc Bluetooth.” [10] System sandbox được đề cập này được cho là sẽ giới hạn mã chạy bên trong và ngăn không cho nó giao tiếp ngược lại với ứng dụng chủ. Sandbox này cấm extension ghi dữ liệu ra đĩa. Tuy nhiên, chúng tôi phát hiện rằng một thiếu sót cho phép extension sử dụng một socket UDP đang mở trong ứng dụng chủ như một kênh phụ. Việc mở socket UDP và nhận dữ liệu không bị cấm bởi quyền mạng cục bộ (xem Bảng 1).
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img5.png}
+\caption{DeviceDiscoveryExtension (DDE) có quyền truy cập đầy đủ vào mạng cục bộ và có thể chia sẻ tất cả thông tin qua socket UDP với ứng dụng chủ, việc này bị hạn chế bởi quyền hạn.}
+\label{fig:example}
+\end{figure}
+\\
+\textit{Khai thác hành vi này.} Hình 5 trình bày cơ sở của một cuộc tấn công trong đó extension không bị hạn chế có thể truy cập LAN trong khi quyền này lại cấm ứng dụng chủ. Do ứng dụng chủ vẫn tiếp tục chạy khi extension được thực thi, DDE có thể gửi bất kỳ dữ liệu nào thu được từ mạng cục bộ về ứng dụng chủ thông qua một socket UDP đang mở. Trong ứng dụng PoC của chúng tôi, chúng tôi triển khai hai khai thác: vì truy cập mạng không bị hạn chế, chúng tôi khai thác mối đe dọa T.1 và sửa đổi DNS của một bộ định tuyến TP-Link sử dụng mật khẩu mặc định. Ngoài ra, vì việc khám phá dịch vụ mDNS không bị hạn chế, chúng tôi quét các dịch vụ trong mạng và gửi toàn bộ thông tin về ứng dụng chủ.\\
+\textit{Hạn chế.} Để khởi chạy extension, người dùng phải tương tác với ứng dụng để bắt đầu truyền media bằng cách chạm vào một nút do hệ thống định nghĩa. Nút này không thể được kích hoạt ở chế độ nền (xem Hình 8a trong Phụ lục). Khi được khởi chạy, hệ thống cũng hiển thị một bộ chọn thiết bị thu media, tương tự như bộ chọn thiết bị thu AirPlay trong giao diện hệ thống. Tiến trình của extension sẽ bị kết thúc khi người dùng đóng bộ chọn thiết bị thu media. Vì cuộc tấn công của chúng tôi hoàn tất trong vòng 5 giây, nên không bị cản trở bởi giới hạn thời gian này.\\
+\textit{Giảm thiểu.} Apple giới thiệu DDE nhằm cung cấp quyền truy cập đặc quyền vào mạng cục bộ và Bluetooth trong một khoảng thời gian giới hạn mà không cấp cho ứng dụng quyền truy cập đầy đủ. Apple đã giới hạn DDE bằng cách không cho phép nó ghi tệp ra đĩa. Ngoài ra, bộ chọn thiết bị thu media được hiển thị được render bởi tiến trình Springboard, ngăn không cho ứng dụng chủ truy cập trực tiếp hoặc tạo ảnh chụp màn hình. Chỉ thiết bị thu media được chọn mới được cung cấp cho ứng dụng. Chúng tôi đề xuất Apple bổ sung một quyền tạm thời cho DDE. Khi người dùng chạm vào nút, hệ thống hiển thị một hộp thoại hỏi người dùng có cho phép truy cập mạng cục bộ và Bluetooth để tìm thiết bị thu media hay không; theo cách này, người dùng có thể đưa ra quyết định có đầy đủ thông tin. Apple đã giảm thiểu vấn đề này sau khi chúng tôi báo cáo bằng cách chặn các gói UDP gửi ra localhost, qua đó loại bỏ kênh phụ của chúng tôi.
+\subsubsection{watchOS Relay}
+Hệ điều hành Apple Watch (watchOS) chia sẻ hầu hết các quyền với iOS nhưng không có quyền truy cập mạng cục bộ. Do đó, chúng tôi nhận thấy rằng một ứng dụng watchOS có thể truy cập bất kỳ máy chủ nào trong LAN. Hơn nữa, nếu ứng dụng watchOS khởi động một phiên âm thanh, nó sẽ có quyền truy cập tạm thời vào các API mạng cấp thấp, cho phép ứng dụng thực hiện khám phá dịch vụ mDNS.\\
+\textit{Khai thác hành vi này.} Hầu hết các ứng dụng watchOS là các extension hoặc ứng dụng đồng hành với một ứng dụng iOS. Do đó, cả hai ứng dụng chạy trên các thiết bị khác nhau có thể giao tiếp trong nền bằng framework WatchConnectivity. Mô hình đối thủ của chúng tôi sử dụng một ứng dụng iOS kèm theo một ứng dụng watchOS. Theo mặc định, các ứng dụng watchOS được cài đặt tự động trên mọi Apple Watch được ghép nối với iPhone. Trong ứng dụng PoC của chúng tôi, chúng tôi bao gồm một ứng dụng đồng hành watchOS mà ứng dụng iOS có thể chỉ đạo thực hiện một cuộc tấn công khai thác các mối đe dọa T.1 và T.2. Chúng tôi có thể sử dụng đầy đủ các API mạng trong khi ứng dụng watchOS phát âm thanh, cho phép khai thác bộ định tuyến và quét dịch vụ bằng mDNS.\\
+\textit{Giới hạn.} Một hạn chế là ứng dụng watchOS cần khởi động một phiên phát âm thanh để có quyền truy cập vào các API mạng cấp thấp cần thiết cho mDNS [11]. Tuy nhiên, chỉ Apple Watch Series 10 mới có loa tích hợp, cho phép phát âm thanh. Nếu kẻ tấn công khởi động phiên phát âm thanh trên các mẫu Apple Watch khác, đồng hồ sẽ kết nối với tai nghe Bluetooth, có thể cảnh báo người dùng. Hạn chế này không ảnh hưởng đến cuộc tấn công vào bộ định tuyến Wi-Fi.\\
+\textit{Biện pháp giảm thiểu.} Vì Apple Watch có thể thực hiện kết nối mạng tương tự iOS, nó cũng nên có cùng quyền truy cập mạng cục bộ. Chúng tôi đề xuất chuyển quyền này từ iOS sang Apple Watch, tương tự như cách Apple đã làm với các quyền khác, chẳng hạn như Bluetooth.
+\subsubsection{Định nghĩa sai về truy cập mạng cục bộ}
+Apple định nghĩa mạng cục bộ là bất kỳ subnet nào gắn với một giao diện mạng có khả năng broadcast, ví dụ như giao diện Wi-Fi hoặc Ethernet [72]. Định nghĩa này bao gồm các mạng sử dụng subnet với địa chỉ IP công khai, ví dụ như các subnet IPv4 không thuộc RFC1918 như 94.100.43.1/24 hoặc các subnet IPv6 không cục bộ như 2001:41b8:83c:f900::/64.\\
+Không giống với mô hình truy cập LAN của chúng tôi trong Mục 4.1, Apple cho phép một ứng dụng trong mạng có subnet, ví dụ, 192.168.1.0/24, truy cập các thiết bị trong các subnet cục bộ khác như 192.168.2.0/24 mà không cần quyền truy cập mạng cục bộ. Chúng tôi đã báo cáo vấn đề này cho Apple, và họ trả lời rằng đây là hành vi được mong đợi. Tuy nhiên, chúng tôi và các công trình trước đó [79] cho rằng hành vi này là không an toàn và gây hiểu nhầm, vì các ứng dụng độc hại vẫn có thể truy cập các thiết bị riêng tư trong gia đình hoặc tổ chức của người dùng. Quan sát này cũng trái ngược với tiêu chuẩn PNA cho trình duyệt, trong đó mạng cục bộ được định nghĩa bằng một tập các dải địa chỉ IP thay vì chỉ subnet hiện tại [78]. Ngoài ra, Schmidt và cộng sự [79] phát hiện rằng quyền truy cập mạng cục bộ không áp dụng cho không gian địa chỉ của cấu hình VPN.\\
+\textit{Khai thác hành vi này.} Một ứng dụng độc hại có thể truy cập bất kỳ địa chỉ IP cục bộ nào nằm ngoài subnet hiện tại của thiết bị; ví dụ, nếu người dùng vừa có bộ định tuyến của ISP vừa có một bộ định tuyến tùy chỉnh, các ứng dụng độc hại kết nối với một bộ định tuyến có thể tấn công các thiết bị trên mạng của bộ định tuyến còn lại. Chúng tôi triển khai cuộc tấn công này trong ứng dụng PoC của mình: iPhone được kết nối với subnet 192.168.2.0/24; ứng dụng của chúng tôi kết nối đến một bộ định tuyến nằm ngoài subnet với địa chỉ IP cục bộ 192.168.1.1. Chúng tôi khai thác mối đe dọa T.1 và thay đổi DNS của bộ định tuyến.\\
+\textit{Giới hạn.} Cuộc tấn công này chỉ hoạt động với một số cấu hình mạng nhất định. Việc khám phá dịch vụ bằng mDNS hoặc SSDP là không khả thi, vì các giao thức này sử dụng các địa chỉ multicast cố định.\\
+\textit{Biện pháp giảm thiểu.} Chúng tôi đề xuất rằng tất cả các địa chỉ cục bộ được định nghĩa trong RFC1918 đều phải chịu sự kiểm soát của quyền này [69]. Đối với IPv6, Apple nên mở rộng định nghĩa địa chỉ LAN để bao gồm các địa chỉ link-local và site-local, như được định nghĩa trong RFC4193 [52].
+\subsection{Cấu trúc bên trong của quyền truy cập mạng cục bộ}
+Chúng tôi đã reverse-engineer cách triển khai quyền truy cập mạng cục bộ của iOS và giải thích chi tiết trong phần này. Quyền truy cập mạng cục bộ được tích hợp sâu vào hệ thống và tuân theo một cấu hình giống VPN, cho phép đưa ra các quyết định dựa trên kết nối và gói tin về việc một ứng dụng có thể truy cập mạng cục bộ hay không.\\
+\textit{Checking Permission.} Framework Network xử lý tất cả các thao tác mạng của một ứng dụng. Ví dụ, xét một yêu cầu HTTP đơn giản tới một địa chỉ LAN. Khi ứng dụng gửi yêu cầu này tới một địa chỉ LAN, ứng dụng sử dụng Network framework để thiết lập kết nối TCP. Sau đó, phân hệ Network Extension Control Protocol (NECP) quyết định liệu quyền truy cập có được cấp hay không. NECP được tích hợp vào nhân (kernel) và quản lý quyền truy cập của các tiến trình tới các giao diện cụ thể. Việc triển khai NECP là một phần của nhân macOS mã nguồn mở của Apple [13, 75].\\
+\textit{Granting Permission.} Nếu người dùng chưa quyết định liệu quyền truy cập LAN có nên được cấp cho ứng dụng đang xét hay không, tiến trình UserEventAgent sẽ nhận một thông điệp Giao tiếp Liên Tiến Trình (Inter Process Communication – IPC) yêu cầu nó xin quyền từ người dùng. Tiến trình này sau đó yêu cầu SpringBoard (màn hình chính của iOS) hiển thị một hộp thoại xin quyền truy cập mạng cục bộ. Nếu người dùng chấp nhận, tiến trình nehelper cập nhật tệp cấu hình để cho phép ứng dụng này truy cập mạng cục bộ. Khi cấu hình được cập nhật, tiến trình nesessionmanager khởi động lại tiến trình cục bộ với cấu hình mới, cho phép ứng dụng truy cập mạng cục bộ.\\
+Đáng chú ý là các log cũng đề cập đến một cấu hình VPN. Mặc dù NECP không chạy một thiết lập VPN đầy đủ, nó sử dụng cùng các bảng định tuyến để quyết định những dải địa chỉ IP nào có thể được truy cập bởi ứng dụng nào.
+
+\section{Thảo luận và các công trình liên quan}
+Phần này nêu rõ những hạn chế của công trình nghiên cứu của chúng tôi và so sánh nó với các công trình nghiên cứu liên quan.
+\subsection{Hạn chế}
+\textit{LANShield.} LANShield sử dụng API getConnectionOwnerUid của Android để xác định ứng dụng chịu trách nhiệm tạo ra lưu lượng. Tuy nhiên, đối với các gói UDP, API này chỉ trả về UID của ứng dụng gửi một cách đáng tin cậy khi socket tương ứng vẫn còn mở. Nếu socket bị đóng ngay sau khi gửi, UID có thể không được phân giải và ứng dụng gửi sẽ không xác định được. Trong các trường hợp như vậy, LANShield vẫn thông báo cho người dùng, và người dùng có thể suy luận ứng dụng dựa trên thông tin ngữ cảnh (ví dụ: ứng dụng đang ở tiền cảnh). Ngoài ra, Android không hỗ trợ chặn các kết nối đến mà không có quyền root, một hạn chế cũng tồn tại ở các công cụ như NetGuard [19].\\
+\textit{Experiments.} Khoảng 32\% (127 trên 399) ứng dụng yêu cầu đăng nhập hợp lệ để sử dụng đầy đủ chức năng. Các ứng dụng như vậy được kiểm thử bằng cách chỉ khám phá các chức năng có thể truy cập mà không cần đăng nhập. Thứ ba, một số tính năng của ứng dụng chỉ hoạt động ở các quốc gia cụ thể, ví dụ như các ứng dụng streaming hoặc TV nội địa như net.jawwy.tv.\\
+Như với mọi kiểm thử hành vi, phương pháp của chúng tôi có thể tạo ra các kết quả âm tính giả. Ứng dụng có thể chỉ truy cập LAN trong những điều kiện cụ thể, ví dụ như sau khi tạo tài khoản, mà không được kích hoạt trong quá trình kiểm thử. Tuy nhiên, các kết quả dương tính giả là không thể xảy ra trong nghiên cứu của chúng tôi, tức là LANShield sẽ không bao giờ phân loại nhầm lưu lượng không phải LAN thành lưu lượng LAN.
+\subsection{Công trình liên quan}
+LAN Traffic Analysis. Reardon et al. đã tạo ra một framework để phát hiện các kênh ẩn trong các ứng dụng Android [77]. Họ phát hiện 42 ứng dụng dựa trên Unity sử dụng các lời gọi ioctl để lấy địa chỉ MAC của thiết bị mà không có quyền \textit{ACCESS\_NETWORK\_STATE}. Hơn nữa, họ tìm thấy 5 ứng dụng lấy địa chỉ MAC của các thiết bị cục bộ từ bộ nhớ đệm ARP. Việc truy cập bộ nhớ đệm ARP không còn khả thi trên Android 10 trở lên [6, 46]. Girish et al. nghiên cứu cách các giao thức cục bộ được sử dụng trong nhà thông minh [41]. Họ kiểm thử các ứng dụng, bao gồm sự kết hợp giữa các ứng dụng chuyên cho IoT và các ứng dụng được chọn ngẫu nhiên, trong khi được kích thích bằng dữ liệu đầu vào người dùng ngẫu nhiên được tạo bằng chương trình trên một thiết bị thử nghiệm được kết nối với mạng IoT thử nghiệm tùy chỉnh của họ cùng với các thiết bị IoT đi kèm. Lưu lượng do các ứng dụng này tạo ra được thu thập và phân tích cùng với bộ dữ liệu IoT Inspector thu thập từ cộng đồng [56]. Họ cũng ước lượng entropy khả dụng của lưu lượng mạng cục bộ được quan sát thụ động. Hagar đã nghiên cứu 2300 ứng dụng để xác định liệu chúng có truy cập LAN hay không [53]. Họ phát hiện 8 ứng dụng thực hiện quét ARP và 29 ứng dụng gửi yêu cầu SSDP. Schmidt et al. nghiên cứu tính bảo mật của quyền LAN trên iOS, phân tích cách người dùng hiểu quyền này và tự động kiểm thử 10862 ứng dụng để phát hiện truy cập LAN. 
+
+Trong khi các công trình trước đây đã xem xét các ứng dụng truy cập LAN, chúng tôi trình bày các vector tấn công cho MitM và các cuộc tấn công trực tiếp từ các ứng dụng Android trên các điện thoại không root. Hơn nữa, chúng tôi triển khai LANShield cung cấp quyền LAN chi tiết trên Android. Sử dụng LANShield, chúng tôi kiểm thử thủ công các ứng dụng để phát hiện truy cập LAN, tái tạo hành vi của một người dùng thông thường. Cuối cùng, chúng tôi đánh giá quyền LAN trên iOS và phát hiện ba cách vượt qua mới.\\
+\textit{mDNS Attacks.} Mặc dù các công trình trước đây đã khám phá cách kẻ tấn công có thể thiết lập MitM bằng mDNS [16, 18, 38], công trình của chúng tôi là công trình đầu tiên trình diễn cách kẻ tấn công có thể thiết lập vị trí MitM thông qua một ứng dụng Android độc hại. Hơn nữa, theo hiểu biết tốt nhất của chúng tôi, cuộc tấn công của chúng tôi là cuộc tấn công đầu tiên xem xét các client chấm dứt các bản ghi tài nguyên xung đột bằng cách gửi các thông điệp “goodbye”.\\
+\textit{Android.} Năm 2011, Android 4.0 đã bổ sung API VPNService để thêm và cấu hình một giao diện mạng ảo (TUN) [47]. Sau đó, vào năm 2015, dự án PrivacyGuard đã sử dụng cơ chế này để chặn lưu lượng mạng, tương tự như LANShield, nhằm phát hiện rò rỉ thông tin [81]. Razaghpanah et al. đã tạo ra Haystack, cũng sử dụng một giao diện ảo để chặn và phân tích lưu lượng [76]. Theo hiểu biết tốt nhất của chúng tôi, mã nguồn của PrivacyGuard và Haystack không được công khai. Le et al. đã tạo ra AntMonitor, cũng dựa trên VpnService để giám sát lưu lượng trên Android [62], nhưng thiếu hỗ trợ IPv6 và ICMP, những yếu tố mà chúng tôi coi là thiết yếu cho LANShield. Wu et al. phát hiện rằng khoảng 15\% ứng dụng Android có các cổng mở [91]. Điều này được phát hiện bằng một ứng dụng crowdsourcing định kỳ đọc hệ thống tập tin proc để lấy danh sách các socket đang mở. Cách tiếp cận này không còn hoạt động trên các điện thoại mới hơn vì Android chặn truy cập vào hệ thống tập tin proc.\\
+\textit{Defenses.} Apple đã mở rộng quyền mạng cục bộ sang macOS bắt đầu từ macOS Sequoia [12]. Đối với trình duyệt, hiện có một bản thảo tiêu chuẩn nhằm bảo vệ các yêu cầu cross-origin tới các tài nguyên mạng cục bộ [78]. Một số nhà nghiên cứu đã đề xuất các giải pháp nhằm bảo vệ LAN và các thiết bị IoT khỏi các kẻ tấn công nội bộ và bên ngoài thông qua một thiết bị mạng mới, thiết bị này giám sát các kết nối, xác định các truy cập độc hại và chặn chúng dựa trên các chính sách [71, 80].\\
+\textit{App-based Solutions for LAN Access Control.} Soteris et al. đã tạo ra HanGuard [33] vào năm 2017, một ứng dụng phối hợp với bộ định tuyến gia đình để bảo vệ chống lại các cuộc tấn công từ các ứng dụng độc hại. HanGuard hoạt động cho cả Android và iOS, trước khi iOS triển khai quyền LAN. Trên Android, giải pháp này thường xuyên kiểm tra hệ thống tập tin procfs để phát hiện các kết nối TCP và UDP đang diễn ra. Ứng dụng giám sát của họ báo cáo các kết nối được cho phép tới bộ định tuyến gia đình, bộ định tuyến sẽ chuyển tiếp hoặc loại bỏ các gói tin. HanGuard cung cấp một giải pháp tiết kiệm pin cho các phiên bản Android dưới 10, nhưng đáng tiếc là không còn tương thích với các bản Android mới hơn vì chúng chặn truy cập vào hệ thống tập tin procfs [50]. Bộ định tuyến cũng phải phối hợp với ứng dụng HanGuard để cho phép hoặc chặn các kết nối. Điều này đòi hỏi firmware bộ định tuyến được cập nhật, thiết lập ban đầu, và một kênh truyền thông an toàn giữa bộ định tuyến và ứng dụng.\\
+NetGuard cũng sử dụng một giao diện ảo để chặn lưu lượng, nhưng không thể phân biệt giữa lưu lượng LAN và Internet theo từng ứng dụng [19]. Thay vào đó, NetGuard chỉ có thể chặn các domain trên phạm vi toàn cục, và chỉ có một tùy chọn cho phép truy cập LAN ở mức toàn cục.
+
+LANShield cung cấp một triển khai cập nhật chạy trên Android 9 đến 15; là phiên bản mới nhất tại thời điểm viết bài. Nó không yêu cầu một bộ định tuyến gia đình cụ thể, bảo vệ bất kỳ mạng nào khỏi các ứng dụng độc hại. Mặc dù các giao diện ảo có thể ảnh hưởng đến hiệu năng, LANShield chỉ định tuyến lưu lượng LAN của các ứng dụng bị chặn qua giao diện sink của nó, để lại các lưu lượng khác không bị ảnh hưởng.
+
+\section{Kết luận}
+Chúng tôi phát hiện rằng các ứng dụng Android có thể truy cập và thậm chí quét mạng cục bộ mà không có sự nhận biết của người dùng, trong đó một số SDK phục vụ mục đích kiếm tiền còn quét toàn bộ các host trong mạng. Để làm rõ sự cần thiết của một quyền LAN riêng biệt, chúng tôi trình bày bốn kiểu tấn công khác nhau mà một ứng dụng Android độc hại có thể thực hiện chỉ với quyền Internet. Mặc dù iOS có quyền truy cập mạng cục bộ, chúng tôi vẫn tìm ra các cách vượt qua cho phép ứng dụng tiếp tục truy cập LAN.
+
+Chúng tôi hy vọng công trình của mình sẽ khuyến khích các hệ điều hành di động, chẳng hạn như Android, bổ sung một quyền runtime mới cho phép người dùng kiểm soát việc ứng dụng truy cập LAN. Ngoài ra, như một biện pháp phòng vệ chi tiết hơn, các hệ điều hành di động nên cung cấp các phương thức chỉ cho phép một ứng dụng giao tiếp với các thiết bị do người dùng lựa chọn trong mạng cục bộ. Cuối cùng, chúng tôi đã công bố các phát hiện của mình cho Google trong quá trình hợp tác và hy vọng rằng kết quả này sẽ truyền cảm hứng để họ triển khai một quyền truy cập mạng cục bộ mới trên Android.
+
+\textbf{Những cân nhắc về đạo đức} \\
+\textit{LAN Attacks.} Các ứng dụng độc hại trong Mục 3 chỉ được cài đặt trên thiết bị của chúng tôi trong một môi trường phòng thí nghiệm, nơi không có người dùng nào khác bị ảnh hưởng, tức là tất cả các thiết bị trong LAN đều nằm dưới sự kiểm soát của chúng tôi.
+
+\textit{iOS Security Analysis.} Tất cả các lỗ hổng iOS đã được báo cáo cho Apple. Apple đã tái hiện được chúng và sẽ khắc phục trong các bản cập nhật sắp tới cho các hệ điều hành của họ.
+
+\textbf{Artifacts}\\
+Tất cả các artifacts, bao gồm LANShield và các ứng dụng PoC, có thể được tìm thấy tại https://zenodo.org/uploads/15660194
+
+\textbf{Lời cảm ơn}\\
+Công trình này được hỗ trợ bởi Quỹ NLnet, Giải thưởng Android Security and Privacy Research (ASPIRE) của Google, Chương trình Nghiên cứu An ninh mạng Flanders, Quỹ Nghiên cứu KU Leuven, và Bộ Giáo dục và Nghiên cứu Liên bang Đức cùng Bộ Khoa học, Nghiên cứu và Nghệ thuật Bang Hessen trong khuôn khổ hỗ trợ chung cho Trung tâm Nghiên cứu Quốc gia về An ninh mạng Ứng dụng ATHENE.
+
+Các nhà nghiên cứu đã sử dụng GPT-4o và Grammarly để sửa các lỗi ngữ pháp và lỗi đánh máy trên toàn bộ bài báo.
+
+\newpage
+\textbf{References}
+[1] 1999. Benchmarking Methodology for Network Interconnect Devices. RFC 2544. \url{https://doi.org/10.17487/RFC2544} \\
+
+[2] 2008. UPnP Device Architecture 1.0. Retrieved 1 July 2024 from \url{https://www.upnp.org/specs/arch/UPnP-arch-DeviceArchitecture-v1.0.pdf}. \\
+
+[3] 2025. iPerf - The ultimate speed test tool for TCP, UDP and SCTP. Retrieved 12 May 2025 from \url{https://iperf.fr/}. \\
+
+[4] 0x00string. 2015. kankuncontroller. Retrieved 24 February 2025 from \url{https://github.com/0x00string/kankuncontroller/tree/master}. \\
+
+[5] Shivaun Albright, Paul J. Leach, Ye Gu, Yaron Y. Goland, and Ting Cai. 1999. Simple Service Discovery Protocol/1.0. Internet-Draft draft-cai-ssdp-v1-03. Internet Engineering Task Force. \url{https://datatracker.ietf.org/doc/draft-cai-ssdp-v1/03/}. \\
+
+[6] Network Analyzer. 2023. Privacy restrictions in Android 10. Retrieved 30 June 2024 from \url{https://support.netanalyzer-an.techet.net/article/153-privacy-restrictions-in-android-q}. \\
+
+[7] Apple. 2002. Bonjour. Retrieved 5 January 2025 from \url{https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/NetServices/Introduction.html}. \\
+
+[8] Apple. 2023. If an App Would like to Connect to Devices on Your Local Network. Retrieved 20 August 2024 from \url{https://support.apple.com/en-us/102229}. \\
+
+[9] Apple. 2024. App Extensions. Retrieved 13 August 2024 from \url{https://developer.apple.com/app-extensions/}. \\
+
+[10] Apple. 2024. DeviceDiscoveryExtension: Stream media to a third-party device that a user selects in a system menu. Retrieved 30 June 2024 from \url{https://developer.apple.com/documentation/devicediscoveryextension}. \\
+
+[11] Apple. 2024. TN3135: Low-level Networking on watchOS. Retrieved 5 November 2024 from \url{https://developer.apple.com/documentation/technotes/tn3135-low-level-networking-on-watchos}. \\
+
+[12] Apple. 2024. What’s new in privacy. Retrieved 30 June 2024 from \url{https://developer.apple.com/videos/play/wwdc2022/10096/}. \\
+
+[13] Apple. 2024. XNU Kernel. \url{https://github.com/apple-oss-distributions/xnu}. \\
+
+[14] Apple. 2025. addUserScript(). Retrieved 9 January 2025 from \url{https://developer.apple.com/documentation/webkit/wkusercontentcontroller/adduserscript(_:)}. \\
+
+[15] Jari Arkko, Michelle Cotton, and Leo Vegoda. 2010. IPv4 Address Blocks Reserved for Documentation. RFC 5737. \url{https://doi.org/10.17487/RFC5737}. \\
+
+[16] Antonios Atlasis. 2017. An Attack-in-Depth Analysis of multicast DNS and DNS Service Discovery. Retrieved 26 December 2024 from \url{https://github.com/aatlasis/Pholus}. \\
+
+[17] Avahi. 2004. Avahi. Retrieved 5 January 2025 from \url{https://avahi.org}. \\
+
+[18] Xiaolong Bai et al. 2016. Staying Secure and Unprepared: Understanding and Mitigating the Security Risks of Apple ZeroConf. In IEEE S\&P 2016. \url{https://doi.org/10.1109/SP.2016.45}. \\
+
+[19] Marcel Bokhorst. 2024. NetGuard: Frequently Asked Questions (FAQ). Retrieved 20 July 2024 from \url{https://github.com/M66B/NetGuard/blob/master/FAQ.md}. \\
+
+[20] Ron Bonica et al. 2017. Updates to the Special-Purpose IP Address Registries. RFC 8190. \url{https://doi.org/10.17487/RFC8190}. \\
+
+[21] bponury. 2011. DroidSheep: ARP-Spoofing App for Android. Retrieved 10 December 2024 from \url{https://xdaforums.com/t/app-wifikill-disable-internet-for-network-hoggers-android-4-x.1282900/}. \\
+
+[22] bponury. 2011. WifiKill - disable internet for network hoggers (Android 4.x). Retrieved 10 December 2024 from \url{https://xdaforums.com/t/app-wifikill-disable-internet-for-network-hoggers-android-4-x.1282900/}. \\
+
+[23] Nikita Buchka. 2016. Switcher: Android joins the ’attack-the-router’ club. Retrieved 25 August 2023 from \url{https://securelist.com/switcher-android-joins-the-attack-the-router-club/76969/}. \\
+
+[24] Stuart Cheshire, Bernard D. Aboba, and Erik Guttman. 2005. Dynamic Configuration of IPv4 Link-Local Addresses. RFC 3927. \url{https://doi.org/10.17487/RFC3927}. \\
+
+[25] Stuart Cheshire and Marc Krochmal. 2013. DNS-Based Service Discovery. RFC 6763. \url{https://doi.org/10.17487/RFC6763}. \\
+
+[26] Stuart Cheshire and Marc Krochmal. 2013. Multicast DNS. RFC 6762. \url{https://doi.org/10.17487/RFC6762}. \\
+
+[27] Jiska Classen et al. 2022. Evil Never Sleeps. In WiSec ’22. \url{https://doi.org/10.1145/3507657.3528547}. \\
+
+[28] Michelle Cotton et al. 2013. Special-Purpose IP Address Registries. RFC 6890. \url{https://doi.org/10.17487/RFC6890}. \\
+
+[29] Decimation. 2015. How to use netKillUI (WiFiKill for iOS). Retrieved 10 December 2024 from \url{https://www.reddit.com/r/jailbreak/comments/35caeg/}. \\
+
+[30] Steve E. Deering et al. 2000. Initial IPv6 Sub-TLA ID Assignments. RFC 2928. \url{https://doi.org/10.17487/RFC2928}. \\
+
+[31] Steve E. Deering and Bob Hinden. 2003. IPv6 Addressing Architecture. RFC 3513. \url{https://doi.org/10.17487/RFC3513}. \\
+
+[32] Steve E. Deering and Bob Hinden. 2006. IP Version 6 Addressing Architecture. RFC 4291. \url{https://doi.org/10.17487/RFC4291}. \\
+
+[33] Soteris Demetriou et al. 2017. HanGuard. In WiSec ’17. \url{https://doi.org/10.1145/3098243.3098251}. \\
+
+[34] Diego Dugatkin et al. 2008. IPv6 Benchmarking Methodology. RFC 5180. \url{https://doi.org/10.17487/RFC5180}. \\
+
+[35] Frank Ebbers. 2023. IoT Firmware Version Distribution. IEEE TSE. \url{https://doi.org/10.1109/TSE.2022.3163969}. \\
+
+[36] EdgaBimbam. 2012. Network Spoofer. Retrieved 10 December 2024 from \url{https://xdaforums.com/t/app-network-spoofer-trick-your-friends.1692921/}. \\
+
+[37] emeykey. 2021. dSploit ArpSpoof fork. Retrieved 10 December 2024 from \url{https://github.com/emeykey/arpspoof-android}. \\
+
+[38] Dhia Farrah and Marc Dacier. 2021. Zero Conf Protocols MITM Attacks. IEEE SPW. \url{https://doi.org/10.1109/SPW53761.2021.00060}. \\
+
+[39] Csaba Fitzl and Wojciech Reguła. 2024. Unlimited Ways to Bypass macOS Privacy. Retrieved 5 November 2024 from \url{https://www.youtube.com/watch?v=Px3uzzQxdag}. \\
+
+[40] Hosein Ghanbari. 2014. networkKill-IOS. Retrieved 10 December 2024 from \url{https://github.com/hosein-gh/networkKill-IOS}. \\
+
+[41] Aniketh Girish et al. 2023. Local Communication in Smart Homes. IMC ’23. \url{https://doi.org/10.1145/3618257.3624830}. \\
+
+[42] Google. 2023. UI/Application Exerciser Monkey. Retrieved 3 August 2023 from \url{https://developer.android.com/studio/test/other-testing-tools/monkey}. \\
+
+[43] Google. 2024. Declare Permissions | Chrome Extensions. Retrieved 13 August 2024 from \url{https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions}. \\
+
+[44] Google. 2024. DNS Resolver. Retrieved 3 January 2025 from \url{https://source.android.com/docs/core/ota/modular-system/dns-resolver}. \\
+
+[45] Google. 2024. Permissions on Android. Retrieved 9 January 2025 from \url{https://developer.android.com/guide/topics/permissions/overview}. \\
+
+[46] Google. 2024. Privacy changes in Android 10. Retrieved 30 June 2024 from \url{https://developer.android.com/about/versions/10/privacy/changes#proc-net-filesystem}. \\
+
+[47] Google. 2024. VPN | Connectivity. Retrieved 2 July 2024 from \url{https://developer.android.com/develop/connectivity/vpn}. \\
+
+[48] Google. 2024. WifiManager.MulticastLock. Retrieved 23 January 2024 from \url{https://developer.android.com/reference/android/net/wifi/WifiManager.MulticastLock.html}. \\
+
+[49] Google. 2025. Power Profiler. Retrieved 12 May 2025 from \url{https://developer.android.com/studio/profile/power-profiler}. \\
+
+[50] Google. 2025. Privacy Changes in Android 10. Retrieved 6 May 2025 from \url{https://developer.android.com/about/versions/10/privacy/changes}. \\
+
+[51] Google. 2025. WifiManager. Retrieved 18 February 2025 from \url{https://developer.android.com/reference/android/net/wifi/WifiManager#getScanResults()}. \\
+
+[52] Brian Haberman and Bob Hinden. 2005. Unique Local IPv6 Unicast Addresses. RFC 4193. \url{https://doi.org/10.17487/RFC4193} \\
+
+[53] Paul Theodor Hager. 2022. Curious Apps: Large-scale Detection of Apps Scanning Your Local Network. Bachelor’s Thesis. Technische Universität Wien. \\
+
+[54] Alexander Heinrich, Milan Stute, Tim Kornhuber, and Matthias Hollick. 2021. Who Can Find My Devices? Security and Privacy of Apple’s Crowd-Sourced Bluetooth Location Tracking System. In Proceedings on Privacy Enhancing Technologies, Vol. 2021 (3), 227–245. \url{https://doi.org/10.2478/popets-2021-0045} \\
+
+[55] Nick Hilliard and David Freedman. 2012. A Discard Prefix for IPv6. RFC 6666. \url{https://doi.org/10.17487/RFC6666} \\
+
+[56] Danny Yuxing Huang, Noah Apthorpe, Frank Li, Gunes Acar, and Nick Feamster. 2020. IoT Inspector: Crowdsourcing Labeled Network Traffic from Smart Home Devices at Scale. 4, 2, Article 46 (June 2020), 21 pages. \url{https://doi.org/10.1145/3397333} \\
+
+[57] Christian Huitema. 2001. An Anycast Prefix for 6to4 Relay Routers. RFC 3068. \url{https://doi.org/10.17487/RFC3068} \\
+
+[58] Christian Huitema and Brian E. Carpenter. 2004. Deprecating Site Local Addresses. RFC 3879. \url{https://doi.org/10.17487/RFC3879} \\
+
+[59] Geoff Huston, Anne Lord, and Philip F. Smith. 2004. IPv6 Address Prefix Reserved for Documentation. RFC 3849. \url{https://doi.org/10.17487/RFC3849} \\
+
+[60] Kaspersky. 2023. Roaming Mantis implements new DNS changer in its malicious mobile app in 2022. Retrieved 29 June 2023 from \url{https://securelist.com/roaming-mantis-dns-changer-in-malicious-mobile-app/108464/}. \\
+
+[61] Suresh Krishnan. 2024. SRv6 Segment Identifiers in the IPv6 Addressing Architecture. Internet-Draft draft-ietf-6man-sids-06. Internet Engineering Task Force. \url{https://datatracker.ietf.org/doc/draft-ietf-6man-sids/06/}. \\
+
+[62] Anh Le, Janus Varmarken, Simon Langhoff, Anastasia Shuba, Minas Gjoka, and Athina Markopoulou. 2015. AntMonitor: A System for Monitoring from Mobile Devices. In Proceedings of the 2015 ACM SIGCOMM Workshop on Crowdsourcing and Crowdsharing of Big (Internet) Data (C2B(1)D ’15), 15–20. \url{https://doi.org/10.1145/2787394.2787396} \\
+
+[63] Anh Le, Janus Varmarken, Simon Langhoff, Anastasia Shuba, Minas Gjoka, and Athina Markopoulou. 2015. AntMonitor: A System for Monitoring from Mobile Devices (C2B(1)D ’15). Association for Computing Machinery, New York, NY, USA, 15–20. \url{https://doi.org/10.1145/2787394.2787396} \\
+
+[64] Chia-Chi Lin, Hongyang Li, Xiao-yong Zhou, and XiaoFeng Wang. 2014. Screen-milker: How to Milk Your Android Screen for Secrets. In Network and Distributed Systems Security (NDSS) Symposium. \url{https://doi.org/10.14722/ndss.2014.23049} \\
+
+[65] Wouter Louman, Mitchell Vernee, Danique de Bruijn, Babette van’t Riet, and Hani Alers. 2021. Mobile Firewall applications: An analysis of usability and effectiveness. In 2021 IEEE 5th International Conference on Cryptography, Security and Privacy (CSP), 148–152. \url{https://doi.org/10.1109/CSP51677.2021.9357491} \\
+
+[66] René Mayrhofer, Jeffrey Vander Stoep, Chad Brubaker, and Nick Kralevich. 2021. The Android Platform Security Model. ACM Transactions on Privacy and Security 24, 3, Article 19 (Aug. 2021), 35 pages. \url{https://doi.org/10.1145/3448609} \\
+
+[67] midnightchips. 2019. Harpy: the best way to control your network. Retrieved 10 December 2024 from \url{https://www.reddit.com/r/jailbreak/comments/aep7xo/release_harpy_the_best_way_to_control_your_network/}. \\
+
+[68] Monedata. 2024. Setup SDK. Retrieved 26 August 2024 from \url{https://web.archive.org/web/20240826014841/https://jei6f891.docs.monedata.io/android/setup-monedata-sdk}. \\
+
+[69] Robert Moskowitz, Daniel Karrenberg, Yakov Rekhter, Eliot Lear, and Geert Jan de Groot. 1996. Address Allocation for Private Internets. RFC 1918. \url{https://doi.org/10.17487/RFC1918} \\
+
+[70] Mozilla. 2023. Web APIs | MDN. Retrieved 26 August 2024 from \url{https://developer.mozilla.org/en-US/docs/Web/API}. \\
+
+[71] Sukhvir Notra, Muhammad Siddiqi, Hassan Habibi Gharakheili, Vijay Sivaraman, and Roksana Boreli. 2014. An experimental study of security and privacy risks with emerging household appliances. In 2014 IEEE Conference on Communications and Network Security, 79–84. \url{https://doi.org/10.1109/CNS.2014.6997469} \\
+
+[72] Quinn “The Eskimo!”. 2020. Local Network Privacy FAQ-1 | Apple Developer Forums. Retrieved 20 August 2024 from \url{https://developer.apple.com/forums/thread/663848}. \\
+
+[73] Quinn “The Eskimo!”. 2020. Local Network Privacy FAQ-2 | Apple Developer Forums. Retrieved 13 August 2024 from \url{https://developer.apple.com/forums/thread/663874}. \\
+
+[74] Quinn “The Eskimo!”. 2020. Local Network Privacy FAQ-7 | Apple Developer Forums. Retrieved 13 August 2024 from \url{https://developer.apple.com/forums/thread/663813}. \\
+
+[75] Quinn “The Eskimo!”. 2023. A Peek Behind the NECP Curtain | Apple Developer Forums. Retrieved 20 August 2024 from \url{https://developer.apple.com/forums/thread/725715}. \\
+
+[76] Abbas Razaghpanah et al. 2015. Haystack: In situ mobile traffic analysis in user space. arXiv, 1–13. \url{https://doi.org/10.48550/arXiv.1510.01419} \\
+
+[77] Joel Reardon et al. 2019. 50 Ways to Leak Your Data. In 28th USENIX Security Symposium (USENIX Security 19), 603–620. \url{https://www.usenix.org/conference/usenixsecurity19/presentation/reardon} \\
+
+[78] Titouan Rigoudy and Mike West. 2024. Private Network Access - Draft Community Group Report. Retrieved 7 July 2024 from \url{https://wicg.github.io/private-network-access/}. \\
+
+[79] David Schmidt et al. 2025. Analyzing the iOS Local Network Permission from a Technical and User Perspective. In 2025 IEEE Symposium on Security and Privacy (SP), 4229–4247. \url{https://doi.org/10.1109/SP61157.2025.00045} \\
+
+[80] Vijay Sivaraman et al. 2015. Network-level security and privacy control for smart-home IoT devices. In IEEE WiMob 2015, 163–167. \url{https://doi.org/10.1109/WiMOB.2015.7347956} \\
+
+[81] Yihang Song and Urs Hengartner. 2015. PrivacyGuard: A VPN-based Platform to Detect Information Leakage on Android Devices. In SPSM ’15, 15–26. \url{https://doi.org/10.1145/2808117.2808120} \\
+
+[82] George Stagg. 2017. Packages. Retrieved 10 December 2024 from \url{https://github.com/georgestagg/repo/blob/8110d42d11badcb57925a5554e7bb62429a51a2f/Packages}. \\
+
+[83] Startup Bubble News. 2024. Is Data Monetisation the Future of Mobile App Industry Revenue Streams? Retrieved 1 July 2024 from \url{https://startupbubble.news/is-data-monetisation-the-future-of-mobile-app-industry-revenue-streams/}. \\
+
+[84] Milan Stute et al. 2021. Disrupting Continuity of Apple’s Wireless Ecosystem Security. In 30th USENIX Security Symposium (USENIX Security 21), 3917–3934. \url{https://www.usenix.org/conference/usenixsecurity21/presentation/stute} \\
+
+[85] The European Parliament and the Council of the European Union. 2022. Regulation (EU) 2022/1925 (Digital Markets Act). Retrieved 3 July 2024 from \url{http://data.europa.eu/eli/reg/2022/1925/oj/eng}. \\
+
+[86] The WebKit Open Source Project. 2024. WebKit/WebKit. Retrieved 5 November 2024 from \url{https://github.com/WebKit/WebKit}. \\
+
+[87] Ole Trøan and Brian E. Carpenter. 2015. Deprecating the Anycast Prefix for 6to4 Relay Routers. RFC 7526. \url{https://doi.org/10.17487/RFC7526} \\
+
+[88] Umlaut. 2023. Optimize your customer experience with network insights from umlaut. Retrieved 1 July 2024 from \url{https://www.snowflake.com/wp-content/uploads/2023/02/optimize-your-customer-experience-with-network-insights-from-umlaut.pdf}. \\
+
+[89] David Ventura. 2024. cam-reverse. Retrieved 27 February 2025 from \url{https://github.com/DavidVentura/cam-reverse}. \\
+
+[90] Bill Woodcock and Bill Manning. 2000. Multicast Domain Name Service. Internet-Draft draft-manning-dnsext-mdns-00. Internet Engineering Task Force. \url{https://datatracker.ietf.org/doc/draft-manning-dnsext-mdns/00/}. \\
+
+[91] Daoyuan Wu et al. 2019. Understanding open ports in Android applications. In Network and Distributed Systems Security (NDSS) Symposium. \url{https://doi.org/10.14722/ndss.2019.23171} \\
+
+\clearpage
+
+
+\appendix
+\section{Appendix}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{img6.png}
+    \caption{Thông báo hiển thị cho người dùng khi một ứng dụng cố gắng truy cập mạng LAN lần đầu tiên. Bằng cách nhấn chặn hoặc cho phép, người dùng có thể cấu hình xem lưu lượng mạng LAN có được cho phép hay bị chặn đối với ứng dụng cụ thể đó.}
+    \label{fig:placeholder}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Đánh giá các trường hợp thử nghiệm về truy cập mạng LAN trên iOS mà không cần sự cho phép của người dùng.}} 
+\small
+\label{tab:result}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\columnwidth}{X c c}
+\hline
+Test-case & Exploitable & OS version \\
+\hline
+Developer APIs &  &  \\ 
+\hline
+NSURLSession (HTTP request) & \ding{55} & 17.5.1 \\
+NWBrowser (mDNSservicediscovery) & \ding{55} & 17.5.1 \\
+WKWebView (WebViewforwebbrowsing)& \ding{51} & 17.5.1 \\
+Low-levelsocketconnection& \ding{55} & 17.5.1 \\
+SSDP& \ding{55} & 17.5.1 \\
+\hline
+AppleWatch & & \\
+\hline
+NSURLSession (HTTPRequest)&\ding{51}&10.5 \\
+NWBrowser (mDNS service discovery)&\ding{51}&10.0\\
+Low-levelsocketconnection&$\sim^{\scriptsize 1}$&10.5\\
+SSDP&$\sim^{\scriptsize 1}$&10.5\\
+\hline
+App Extensions & & \\
+\hline
+Action Extension & \ding{55} & 17.5.1 \\
+AppIntentsExtension & \ding{55} & 17.5.1 \\
+DeviceDiscoveryExtension & \ding{51} & 17.5.1 \\
+KeyboardExtension & \ding{55} & 17.5.1 \\
+Matter & \ding{55} & 17.5.1 \\
+SafariWebExtension & \ding{51} & 17.5.1 \\
+\hline
+\end{tabularx}
+\end{table}
+\footnotetext[1]{Điều này phụ thuộc vào việc ứng dụng có đang thực hiện truyền phát âm thanh hay không. Truyền phát âm thanh chỉ được phép sử dụng mạng ở cấp độ thấp.}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Các mạng con không thể định tuyến toàn cục được giám sát bởi LAN-Shield.}} 
+\small
+\label{tab:result}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l c c}
+\hline
+Address Range & Description & Type \\
+\hline
+10.0.0.0/8 & Private-Use & Local \\ 
+172.16.0.0/12 & Private-Use & Local \\ 
+192.168.0.0/16 & Private-Use & Local \\ 
+0.0.0.0/8&  “Thisnetwork” & Private \\
+169.254.0.0/16 & Link-Local & Local \\
+192.0.0.0/24&  IETFProtocolAssignments & Private \\
+192.0.0.0/24&  Documentation & Private \\
+192.88.99.0/24 & 6to4RelayAnycast(Deprecated) & Private \\
+198.18.0.0/15 & Benchmarking & Private \\
+198.51.100.0/24 & Documentation & Private \\
+203.0.113.0/24 & Documentation & Private \\
+224.0.0.0/4 & Multicast & Private \\
+255.255.255.255/32 & Broadcast & Private \\
+240.0.0.0/4 & Multicast & Private \\
+\hline
+100::/64 & Discard-OnlyAddressBlock & Private \\
+2001:2::/32&Benchmarking&Private \\
+2001:db8::/32 &Documentation&Private\\
+5f00::/16&Segment Routing SIDs&Private\\
+fc00::/7&Unique-Local&Local\\
+fe80::/10 &  Link-LocalUnicast & Local \\
+fec0::/10 &  Site-localaddresses & Local \\
+ff00::/8 & Multicast & Private \\
+\hline
+\end{tabular}
+\end{table}
+
+\clearpage
+\onecolumn
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.5\linewidth]{img7.png}
+\caption{Ảnh chụp màn hình ứng dụng LANShield.}
+\label{fig:example}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.5\linewidth]{img8.png}
+\caption{Ảnh chụp màn hình ứng dụng mẫu cho DeviceDiscoveryExtension (DDE).}
+\label{fig:example}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=1\linewidth]{img9.png}
+\caption{Ảnh chụp màn hình ứng dụng mẫu cho DeviceDiscoveryExtension (DDE).}
+\label{fig:example}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Bản tóm tắt kết quả phân tích thủ công và tác động của các chính sách bảo mật lên hành vi mạng LAN như đã thảo luận trong mục 5.2. Trường hợp hai giá trị được hiển thị và phân tách bằng dấu gạch chéo (/), giá trị đầu tiên thể hiện số lượng ứng dụng truy cập mạng LAN một cách bất ngờ, còn giá trị thứ hai thể hiện số lượng ứng dụng dự kiến sẽ truy cập mạng LAN.}} 
+\small
+\label{tab:result}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{X c c c c c c}
+\hline
+ & Random & Most Downloaded & Multicast & Umlaut & IPv6 & Totals \\
+\hline
+Total number of apps & 100 & 100 & 100 & 100 & 13 & 413 \\
+Available apps & 99 & 99 & 94 & 96 & 91 & 399 \\
+\hline
+{\textbf{General LAN access patterns}}  \\
+\hline
+LAN access detected	&5&4&43&67&5&124\\
+Unexpected LAN access&4	&2	&24	&57	&2	&89\\
+Full network scan	&0 / 0	&1 / 0	&0 / 2	&22 / 4	&1 / 3	&24 / 9 \\
+Background LAN access	&1 / 0	&1 / 0	&4 / 1	&10 / 1	&0 / 0	&16 / 2 \\
+\hline
+\textbf{Impact of Privacy Policies on LAN Behaviour}  \\
+\hline
+LANaccess before accepting any privacy policy &4 / 0 &1 / 0 &22 / 10 & 53 / 8& 2 / 0& 82 / 18 \\
+LANaccess detected, and privacy policy prompt shown& 0 / 1& 0 / 0& 5 / 4 &36 / 6 &1 / 1 &42 / 12 \\
+LAN access only after accepting privacy policy	&0 / 0	&0 / 0	&0 / 3	&1 / 0	&0 / 0	&1 / 3 \\
+LAN access behaviour changed upon declining privacy policy & 0 / 0	&0 / 0	&2 / 1	&9 / 0	&0 / 0	&11 / 1 \\
+App unusable without accepting privacy policy	&0 / 1	&0 / 0	&2 / 2	&17 / 4	&0 / 0	&19 / 7 \\
+\hline
+\textbf{Impact of Runtime Permission on LAN Behaviour}  \\
+\hline
+Runtime permissions requested &  2 / 0 &1 / 2& 11 / 7& 45 / 7& 1 / 3 \\
+LAN access only after granting permissions	&0 / 0	&0 / 1	&0 / 4	&2 / 0	&0 / 0	&2 / 5 \\
+LAN access behaviour changed upon denying runtime permissions &2 / 0	&0 / 0	&12 / 4	&16 / 0	&0 / 2	&30 / 6 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{So sánh khả năng phát hiện truy cập mạng LAN và quét toàn dải bằng phương pháp kiểm tra tự động và có sự hướng dẫn của con người.}} 
+\setlength{\arrayrulewidth}{1pt} 
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l|cccc|cccc}
+\hline
+\multirow{2}{*}{\textbf{Category}} & \multicolumn{4}{c|}{\textbf{LAN Access}} & \multicolumn{4}{c}{\textbf{LAN Scanning}} \\ 
+\cline{2-9}
+ & \textbf{Automated} & \textbf{Human} & \textbf{Only A} & \textbf{Only H} & \textbf{Automated} & \textbf{Human} & \textbf{Only A} & \textbf{Only H} \\ 
+\hline
+\rowcolor{lightgray} Random & 1 & 5 & 0 & 4 & 1 & 0 & 1 & 0 \\
+Most downloaded & 4 & 4 & 3 & 3 & 1 & 1 & 0 & 0 \\
+\rowcolor{lightgray} Multicast & 38 & 43 & 6 & 11 & 5 & 2 & 4 & 1 \\
+Umlaut & 70 & 67 & 12 & 9 & 30 & 26 & 18 & 14 \\
+\rowcolor{lightgray} IPv6 & 1 & 5 & 0 & 4 & 0 & 4 & 0 & 4 \\ 
+\hline
+\textbf{Total} & 114 & 124 & 21 & 31 & 37 & 33 & 23 & 19 \\ 
+\hline
+\end{tabular}
+\end{table}
+
+\end{document}
+
+
+
+ 
